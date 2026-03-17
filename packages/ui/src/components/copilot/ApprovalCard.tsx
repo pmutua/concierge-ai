@@ -38,8 +38,10 @@ export function ApprovalCard({
         ? "text-warning bg-warning/10"
         : "text-success bg-success/10";
 
+  const borderTone = risk === "high" ? "border-error" : risk === "low" ? "border-success" : "border-warning";
+
   return (
-    <div className="rounded-lg border-2 border-warning bg-card p-4 my-2 max-w-sm space-y-3">
+    <div className={`rounded-lg border-2 ${borderTone} bg-card p-4 my-2 max-w-sm space-y-3 shadow-sm`}>
       {/* Header */}
       <div className="flex items-start gap-3">
         <div className={`flex items-center justify-center h-8 w-8 rounded-full shrink-0 ${riskColor}`}>

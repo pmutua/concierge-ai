@@ -37,6 +37,14 @@ export default function AgentBuilder() {
       .catch(console.error);
   }, [tenant, setSubAgents]);
 
+  const toggleAgent = (agentId: string, enabled: boolean) => {
+    setSubAgents(
+      subAgents.map((agent) =>
+        agent.id === agentId ? { ...agent, enabled } : agent,
+      ),
+    );
+  };
+
   const filtered =
     activeTab === "all"
       ? subAgents
@@ -78,7 +86,12 @@ export default function AgentBuilder() {
         <TabsContent value={activeTab} className="mt-4">
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {filtered.map((agent) => (
-              <SubAgentCard key={agent.id} agent={agent} />
+              <SubAgentCard
+                key={agent.id}
+                agent={agent}
+                onToggle={toggleAgent}
+                onTest={runAgentTest}
+              />
             ))}
             {filtered.length === 0 && (
               <p className="text-sm text-muted-foreground col-span-full py-8 text-center">
@@ -92,13 +105,25 @@ export default function AgentBuilder() {
   );
 }
 
-function SubAgentCard({ agent }: { agent: SubAgent }) {
+function SubAgentCard({
+  agent,
+  onToggle,
+  onTest,
+}: {
+  agent: SubAgent;
+  onToggle: (agentId: string, enabled: boolean) => void;
+  onTest: (agentName?: string) => void;
+}) {
   return (
     <Card className="hover:shadow-md transition-shadow">
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-base">{agent.name}</CardTitle>
-          <Switch checked={agent.enabled} aria-label={`Toggle ${agent.name}`} />
+          <Switch
+            checked={agent.enabled}
+            onCheckedChange={(checked) => onToggle(agent.id, checked)}
+            aria-label={`Toggle ${agent.name}`}
+          />
         </div>
         <CardDescription className="flex items-center gap-2">
           <Badge variant="secondary" className="text-xs capitalize">
@@ -136,7 +161,12 @@ function SubAgentCard({ agent }: { agent: SubAgent }) {
             <Settings className="h-3 w-3 mr-1" />
             Configure
           </Button>
-          <Button variant="ghost" size="sm" className="text-xs">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-xs"
+            onClick={() => onTest(agent.name)}
+          >
             <Power className="h-3 w-3 mr-1" />
             Test
           </Button>

@@ -37,7 +37,7 @@ export function PaymentToolCard({
         : Loader2;
 
   return (
-    <div className="rounded-lg border border-border bg-card p-3 my-2 max-w-sm">
+    <div className="rounded-lg border border-border bg-card p-3 my-2 max-w-sm shadow-sm">
       <div className="flex items-center justify-between mb-2">
         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
           {type ?? "Payment"}
@@ -54,24 +54,32 @@ export function PaymentToolCard({
             className="capitalize text-xs"
           >
             <StatusIcon
-              className={cn("h-3 w-3 mr-1", statusColor, status === "pending" && "animate-spin")}
+              className={cn(
+                "h-3 w-3 mr-1",
+                statusColor,
+                status === "pending" && "animate-spin",
+              )}
             />
             {status}
           </Badge>
         )}
       </div>
       <div className="space-y-1">
-        {subscriberName && <p className="text-sm font-medium">{subscriberName}</p>}
+        {subscriberName && (
+          <p className="text-sm font-medium">{subscriberName}</p>
+        )}
         {subscriberPhone && (
           <p className="text-xs text-muted-foreground">{subscriberPhone}</p>
         )}
         {amount != null && (
           <p className="text-lg font-semibold text-mpesa">
-            {currency === "KES" ? formatKES(amount) : `${currency} ${amount.toLocaleString()}`}
+            {currency === "KES"
+              ? formatKES(amount)
+              : `${currency} ${amount.toLocaleString()}`}
           </p>
         )}
         {mpesaRef && (
-          <p className="text-xs text-muted-foreground flex items-center gap-1">
+          <p className="text-xs text-muted-foreground flex items-center gap-1 font-mono">
             <ArrowRight className="h-3 w-3" />
             Ref: {mpesaRef}
           </p>

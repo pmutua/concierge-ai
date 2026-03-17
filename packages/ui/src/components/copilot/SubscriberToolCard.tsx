@@ -18,7 +18,7 @@ export function SubscriberToolCard({
   kycStatus,
 }: SubscriberToolCardProps) {
   return (
-    <div className="rounded-lg border border-border bg-card p-3 my-2 max-w-sm">
+    <div className="rounded-lg border border-border bg-card p-3 my-2 max-w-sm shadow-sm">
       <div className="flex items-center gap-3 mb-2">
         <div className="flex items-center justify-center h-8 w-8 rounded-full bg-primary/10">
           <User className="h-4 w-4 text-primary" />
@@ -36,7 +36,13 @@ export function SubscriberToolCard({
       <div className="flex items-center gap-2 flex-wrap">
         {status && (
           <Badge
-            variant={status === "active" ? "success" : status === "suspended" ? "destructive" : "default"}
+            variant={
+              status === "active"
+                ? "success"
+                : status === "suspended"
+                  ? "destructive"
+                  : "default"
+            }
             className="capitalize text-xs"
           >
             {status}

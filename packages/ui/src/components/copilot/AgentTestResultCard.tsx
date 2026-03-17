@@ -23,7 +23,7 @@ export function AgentTestResultCard({
   const isRunning = success === undefined;
 
   return (
-    <div className="rounded-lg border border-border bg-card p-3 my-2 max-w-sm">
+    <div className="rounded-lg border border-border bg-card p-3 my-2 max-w-sm shadow-sm">
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <Bot className="h-4 w-4 text-primary" />

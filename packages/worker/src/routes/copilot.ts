@@ -24,18 +24,19 @@ copilot.use("*", cfAccessAuth);
 // AG-UI /info endpoint — agent discovery
 // ---------------------------------------------------------------------------
 
-copilot.get("/info", (c) => {
-  return c.json({
-    agents: [
-      {
-        id: "orchestrator",
-        name: "Kynes AI Orchestrator",
-        description:
-          "Primary AI agent for the Kynes MAP platform. Manages subscribers, payments, and domain-specific workflows.",
-      },
-    ],
-  });
-});
+const agentInfoResponse = {
+  agents: [
+    {
+      id: "orchestrator",
+      name: "Kynes AI Orchestrator",
+      description:
+        "Primary AI agent for the Kynes MAP platform. Manages subscribers, payments, and domain-specific workflows.",
+    },
+  ],
+};
+
+copilot.get("/", (c) => c.json(agentInfoResponse));
+copilot.get("/info", (c) => c.json(agentInfoResponse));
 
 // ---------------------------------------------------------------------------
 // AG-UI /run endpoint — main SSE stream

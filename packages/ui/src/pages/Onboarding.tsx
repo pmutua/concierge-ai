@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   Check,
   Rocket,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -126,7 +127,13 @@ export default function Onboarding() {
           </div>
           <span className="text-lg font-semibold">Kynes MAP Setup</span>
         </div>
-        <Badge variant="secondary">Step {step} of {STEPS.length}</Badge>
+        <div className="flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-1 text-xs text-muted-foreground">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Secure setup
+          </div>
+          <Badge variant="secondary">Step {step} of {STEPS.length}</Badge>
+        </div>
       </header>
 
       {/* Progress */}
@@ -433,11 +440,11 @@ function validateStep(step: number, form: OnboardingForm): boolean {
 
 function stepDescription(step: number): string {
   switch (step) {
-    case 1: return "Tell us about your business";
-    case 2: return "Choose the domain that best fits your industry";
-    case 3: return "Connect M-Pesa for automated payment collection (optional)";
-    case 4: return "Connect your messaging channel (optional)";
-    case 5: return "Customize your agent's appearance and review your setup";
+    case 1: return "Tell us about your business so we can personalize your agent.";
+    case 2: return "Pick the domain that best matches your operations.";
+    case 3: return "Connect M-Pesa for automated payment collection (optional).";
+    case 4: return "Connect your messaging channel to reach customers (optional).";
+    case 5: return "Customize your agent brand and review everything before launch.";
     default: return "";
   }
 }

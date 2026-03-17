@@ -67,6 +67,11 @@ export default function Payments() {
 
   const completedCount = transactions.filter((t) => t.status === "completed").length;
   const failedCount = transactions.filter((t) => t.status === "failed").length;
+  const totalVolume = transactions.reduce((sum, t) => sum + t.amount, 0);
+  const successRate = transactions.length
+    ? Math.round((completedCount / transactions.length) * 100)
+    : 0;
+  const avgAmount = transactions.length ? totalVolume / transactions.length : 0;
 
   return (
     <div className="space-y-6">
@@ -96,6 +101,30 @@ export default function Payments() {
       <div className="flex items-center gap-3">
         <Badge variant="success">{completedCount} completed</Badge>
         <Badge variant="destructive">{failedCount} failed</Badge>
+      </div>
+
+      {/* Summary cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <Card>
+          <CardContent className="pt-4 pb-3">
+            <p className="text-xs text-muted-foreground">Total volume</p>
+            <p className="text-lg font-semibold text-mpesa">
+              {formatKES(totalVolume)}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-3">
+            <p className="text-xs text-muted-foreground">Success rate</p>
+            <p className="text-lg font-semibold">{successRate}%</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-3">
+            <p className="text-xs text-muted-foreground">Average payment</p>
+            <p className="text-lg font-semibold">{formatKES(avgAmount)}</p>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Filters */}
@@ -130,8 +159,8 @@ export default function Payments() {
         <CardHeader className="pb-3">
           <CardTitle className="text-base">Transactions</CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="space-y-1">
+        <CardContent className="overflow-x-auto">
+          <div className="space-y-1 min-w-[720px]">
             <div className="grid grid-cols-[1fr_100px_100px_100px_80px_120px] gap-3 px-3 py-2 text-xs font-medium text-muted-foreground border-b border-border">
               <span>Subscriber</span>
               <span>Type</span>
