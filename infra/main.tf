@@ -31,6 +31,6 @@ provider "cloudflare" {
 # ---------------------------------------------------------------------------
 
 locals {
-  name_prefix = "${var.worker_name}-${var.environment}"
+  name_prefix   = "${var.worker_name}-${var.environment}"
   is_production = var.environment == "production"
 }

@@ -1,0 +1,35 @@
+# =============================================================================
+# Staging environment — terraform.tfvars for staging workspace
+# =============================================================================
+# Usage: terraform workspace select staging && terraform apply -var-file=staging.tfvars
+# =============================================================================
+
+environment = "staging"
+worker_name = "kynes-map"
+
+# Fill in from Cloudflare dashboard
+cloudflare_api_token  = ""
+cloudflare_account_id = ""
+
+# Optional: custom domain (leave empty for *.workers.dev)
+# custom_domain = "staging-api.kynes.app"
+# zone_id       = ""
+
+# Access (Zero Trust)
+# access_allowed_email_domain = "kynes.ai"
+
+# R2 CORS — staging origins
+r2_cors_origins = [
+  "http://localhost:5173",
+  "http://localhost:8787",
+  "https://staging.kynes.app"
+]
+
+# Monitoring
+# notification_email = "ops@kynes.ai"
+
+# Secrets — set via wrangler secret put (preferred) or fill here
+# whatsapp_verify_token = ""
+# whatsapp_api_token    = ""
+# kynes_internal_secret = ""
+# langopay_a2a_secret   = ""

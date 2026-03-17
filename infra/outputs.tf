@@ -4,6 +4,10 @@
 # These values plug directly into wrangler.jsonc after provisioning.
 # =============================================================================
 
+# ---------------------------------------------------------------------------
+# Data Store IDs (for wrangler.jsonc)
+# ---------------------------------------------------------------------------
+
 output "d1_database_id" {
   description = "D1 database ID for wrangler.jsonc → d1_databases[0].database_id"
   value       = cloudflare_d1_database.platform_db.id
@@ -39,9 +43,49 @@ output "queue_analytics_name" {
   value       = cloudflare_queue.analytics_queue.queue_name
 }
 
+# ---------------------------------------------------------------------------
+# Access & Security
+# ---------------------------------------------------------------------------
+
+output "access_app_aud" {
+  description = "Cloudflare Access application audience tag"
+  value       = var.zone_id != "" ? cloudflare_zero_trust_access_application.admin_ui[0].aud : "Not configured"
+}
+
+output "ci_service_token_client_id" {
+  description = "CI/CD service token client ID"
+  value       = cloudflare_zero_trust_access_service_token.ci_deploy.client_id
+}
+
+output "ci_service_token_client_secret" {
+  description = "CI/CD service token client secret (sensitive)"
+  value       = cloudflare_zero_trust_access_service_token.ci_deploy.client_secret
+  sensitive   = true
+}
+
+output "a2a_service_token_client_id" {
+  description = "A2A agent service token client ID"
+  value       = cloudflare_zero_trust_access_service_token.a2a_agent.client_id
+}
+
+output "a2a_service_token_client_secret" {
+  description = "A2A agent service token client secret (sensitive)"
+  value       = cloudflare_zero_trust_access_service_token.a2a_agent.client_secret
+  sensitive   = true
+}
+
+# ---------------------------------------------------------------------------
+# Domain
+# ---------------------------------------------------------------------------
+
 output "custom_domain" {
   description = "Custom domain hostname (if configured)"
   value       = var.custom_domain != "" ? var.custom_domain : "Not configured — using *.workers.dev"
+}
+
+output "environment" {
+  description = "Current deployment environment"
+  value       = var.environment
 }
 
 # ---------------------------------------------------------------------------
@@ -50,7 +94,7 @@ output "custom_domain" {
 
 output "wrangler_config_snippet" {
   description = "Copy these IDs into wrangler.jsonc"
-  value = <<-EOT
+  value       = <<-EOT
     ┌──────────────────────────────────────────────────┐
     │  Update wrangler.jsonc with these resource IDs:  │
     ├──────────────────────────────────────────────────┤

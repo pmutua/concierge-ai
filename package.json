@@ -25,6 +25,9 @@
     "infra:init": "cd infra && terraform init",
     "infra:plan": "cd infra && terraform plan",
     "infra:apply": "cd infra && terraform apply",
+    "infra:output": "cd infra && terraform output",
+    "infra:validate": "cd infra && terraform validate",
+    "infra:fmt": "cd infra && terraform fmt -recursive",
     "clean": "turbo run clean && rimraf node_modules"
   },
   "devDependencies": {

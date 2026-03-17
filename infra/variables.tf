@@ -84,3 +84,52 @@ variable "langopay_a2a_secret" {
   sensitive   = true
   default     = ""
 }
+
+# ---------------------------------------------------------------------------
+# Zero Trust Access
+# ---------------------------------------------------------------------------
+
+variable "access_allowed_email_domain" {
+  description = "Email domain allowed through Cloudflare Access (e.g. kynes.ai)"
+  type        = string
+  default     = ""
+}
+
+variable "access_allowed_idps" {
+  description = "List of identity provider IDs allowed for Access (empty = all)"
+  type        = list(string)
+  default     = []
+}
+
+# ---------------------------------------------------------------------------
+# R2 CORS
+# ---------------------------------------------------------------------------
+
+variable "r2_cors_origins" {
+  description = "Allowed origins for R2 bucket CORS (admin UI URLs)"
+  type        = list(string)
+  default     = ["http://localhost:5173", "http://localhost:8787"]
+}
+
+# ---------------------------------------------------------------------------
+# Monitoring
+# ---------------------------------------------------------------------------
+
+variable "notification_email" {
+  description = "Email address for Cloudflare notification policies (empty = disabled)"
+  type        = string
+  default     = ""
+}
+
+variable "notification_webhook_url" {
+  description = "Webhook URL for alerts (Slack, PagerDuty, etc.). Empty = disabled"
+  type        = string
+  default     = ""
+}
+
+variable "notification_webhook_secret" {
+  description = "Shared secret for the notification webhook"
+  type        = string
+  sensitive   = true
+  default     = ""
+}

@@ -1,0 +1,35 @@
+# =============================================================================
+# Production environment — terraform.tfvars for production workspace
+# =============================================================================
+# Usage: terraform workspace select production && terraform apply -var-file=production.tfvars
+# =============================================================================
+
+environment = "production"
+worker_name = "kynes-map"
+
+# Fill in from Cloudflare dashboard
+cloudflare_api_token  = ""
+cloudflare_account_id = ""
+
+# Custom domain (required for production)
+custom_domain = ""
+zone_id       = ""
+
+# Access (Zero Trust)
+access_allowed_email_domain = ""
+
+# R2 CORS — production origins only
+r2_cors_origins = [
+  "https://app.kynes.app",
+  "https://api.kynes.app"
+]
+
+# Monitoring — required for production
+notification_email       = ""
+# notification_webhook_url = ""
+
+# Secrets — use `wrangler secret put` in CI/CD, not tfvars
+# whatsapp_verify_token = ""
+# whatsapp_api_token    = ""
+# kynes_internal_secret = ""
+# langopay_a2a_secret   = ""

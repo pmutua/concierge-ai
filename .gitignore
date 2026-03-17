@@ -38,6 +38,9 @@ infra/.terraform/
 infra/*.tfstate
 infra/*.tfstate.backup
 infra/terraform.tfvars
+infra/staging.tfvars
+infra/production.tfvars
+infra/tfplan
 infra/.terraform.lock.hcl
 
 # Cloudflare

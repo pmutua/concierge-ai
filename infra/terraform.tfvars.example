@@ -3,6 +3,7 @@
 # =============================================================================
 # DO NOT commit terraform.tfvars — it contains secrets.
 # This file is safe to commit as a template.
+# See also: staging.tfvars.example, production.tfvars.example
 # =============================================================================
 
 cloudflare_api_token  = ""
@@ -15,7 +16,26 @@ worker_name = "kynes-map"
 # custom_domain = "api.kynes.app"
 # zone_id       = ""
 
+# ---------------------------------------------------------------------------
+# Zero Trust Access
+# ---------------------------------------------------------------------------
+# access_allowed_email_domain = "kynes.ai"
+# access_allowed_idps         = []
+
+# ---------------------------------------------------------------------------
+# R2 CORS — allowed origins for admin UI
+# ---------------------------------------------------------------------------
+# r2_cors_origins = ["http://localhost:5173", "http://localhost:8787"]
+
+# ---------------------------------------------------------------------------
+# Monitoring
+# ---------------------------------------------------------------------------
+# notification_email       = "ops@kynes.ai"
+# notification_webhook_url = "https://hooks.slack.com/services/..."
+
+# ---------------------------------------------------------------------------
 # Secrets — leave empty to set later via `wrangler secret put`
+# ---------------------------------------------------------------------------
 # whatsapp_verify_token = ""
 # whatsapp_api_token    = ""
 # cf_access_team_domain = ""
