@@ -41,6 +41,10 @@ export function Shell() {
   return (
     <CopilotKit
       runtimeUrl="/api/copilotkit"
+      publicApiKey={import.meta.env.VITE_COPILOTKIT_PUBLIC_API_KEY || undefined}
+      publicLicenseKey={
+        import.meta.env.VITE_COPILOTKIT_PUBLIC_LICENSE_KEY || undefined
+      }
       properties={{ authorization: token ?? "" }}
     >
       <ShellContent />

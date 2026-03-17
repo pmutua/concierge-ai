@@ -10,6 +10,8 @@ dist/
 .env.*
 .dev.vars
 *.pem
+!.env.example
+!**/.env.example
 
 # IDE
 .vscode/

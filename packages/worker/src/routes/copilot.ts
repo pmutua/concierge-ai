@@ -11,7 +11,7 @@
 // runtime protocol and our internal DO-based agent system.
 // =============================================================================
 
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type { Env } from "../shared/types/index";
 import { cfAccessAuth } from "../ingress/middleware/auth";
 import { log } from "../shared/utils/index";
@@ -41,16 +41,25 @@ copilot.get("/info", (c) => {
 // AG-UI /run endpoint — main SSE stream
 // ---------------------------------------------------------------------------
 
-copilot.post("/", async (c) => {
+copilot.post("/", handleRun);
+copilot.post("/run", handleRun);
+
+async function handleRun(c: Context<{ Bindings: Env }>) {
   const body = await c.req.json();
   const {
     agentId = "orchestrator",
     messages = [],
     state = {},
-    threadId,
+    threadId = crypto.randomUUID(),
+    runId = crypto.randomUUID(),
   } = body;
 
-  log("info", "CopilotKit run request", { agentId, messageCount: messages.length, threadId });
+  log("info", "CopilotKit run request", {
+    agentId,
+    messageCount: messages.length,
+    threadId,
+    runId,
+  });
 
   // Extract the latest user message
   const lastUserMessage = [...messages]
@@ -81,7 +90,7 @@ copilot.post("/", async (c) => {
     (async () => {
       try {
         // 1. Run started
-        await sendEvent("RUN_STARTED", { runId: crypto.randomUUID() });
+        await sendEvent("RUN_STARTED", { runId });
 
         // 2. Step started
         const stepId = crypto.randomUUID();
@@ -121,11 +130,11 @@ copilot.post("/", async (c) => {
 
         // 6. Step + run finished
         await sendEvent("STEP_FINISHED", { stepId });
-        await sendEvent("RUN_FINISHED", {});
+        await sendEvent("RUN_FINISHED", { runId, threadId });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         log("error", "CopilotKit agent run error", { error: message });
-        await sendEvent("RUN_ERROR", { error: message });
+        await sendEvent("RUN_ERROR", { error: message, runId, threadId });
       } finally {
         await writer.close();
       }
@@ -139,7 +148,7 @@ copilot.post("/", async (c) => {
       Connection: "keep-alive",
     },
   });
-});
+}
 
 // ---------------------------------------------------------------------------
 // AI Response Generation (via Workers AI)
