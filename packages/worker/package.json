@@ -1,0 +1,31 @@
+{
+  "name": "@kynes/worker",
+  "version": "0.1.0",
+  "description": "Kynes MAP — Cloudflare Worker backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "tsc --noEmit",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo 'lint: no-op (add eslint config)'",
+    "clean": "rimraf dist .wrangler",
+    "db:migrate:local": "wrangler d1 execute kynes-platform --local --file=migrations/0001_initial_schema.sql",
+    "db:migrate:remote": "wrangler d1 execute kynes-platform --remote --file=migrations/0001_initial_schema.sql",
+    "tail": "wrangler tail"
+  },
+  "dependencies": {
+    "hono": "^4.7.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250310.0",
+    "@cloudflare/vitest-pool-workers": "^0.8.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0",
+    "wrangler": "^4.0.0",
+    "rimraf": "^6.0.0"
+  }
+}
