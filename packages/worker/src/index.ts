@@ -13,6 +13,9 @@ import { admin } from "./routes/admin";
 import { webhooks } from "./routes/webhooks";
 import { a2a } from "./routes/a2a";
 import { copilot } from "./routes/copilot";
+import { mcp } from "./routes/mcp";
+import { daraja } from "./routes/daraja";
+import { onboarding } from "./routes/onboarding";
 import { handleQueueBatch } from "./queue/handler";
 
 // ---------------------------------------------------------------------------
@@ -33,6 +36,9 @@ app.get("/health", (c) =>
 app.route("/webhooks", webhooks);
 app.route("/admin", admin);
 app.route("/api/copilotkit", copilot);
+app.route("/mcp", mcp);
+app.route("/daraja", daraja);
+app.route("/onboarding", onboarding);
 app.route("/", a2a);
 
 // ---------------------------------------------------------------------------

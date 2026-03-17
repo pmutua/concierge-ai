@@ -33,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import type { DomainId, PlanTier } from "@/lib/types";
+import { api } from "@/api/client";
 
 // ---------------------------------------------------------------------------
 // Step definitions
@@ -111,10 +112,13 @@ export default function Onboarding() {
   const progress = (step / STEPS.length) * 100;
   const canNext = validateStep(step, form);
 
-  const handleDeploy = () => {
-    // TODO: POST to /admin/tenants to create tenant + channel configs
-    console.log("Deploying tenant:", form);
-    navigate("/dashboard");
+  const handleDeploy = async () => {
+    try {
+      await api.createTenant(form);
+      navigate("/dashboard");
+    } catch (err) {
+      console.error("Onboarding failed", err);
+    }
   };
 
   return (

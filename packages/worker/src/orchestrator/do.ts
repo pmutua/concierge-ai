@@ -22,7 +22,7 @@ import type {
   ResolvedRoute,
   SubscriberProfile,
 } from "../shared/types";
-import { log, jsonResponse, errorResponse } from "../shared/utils";
+import { log, jsonResponse, errorResponse, detectAndRedactPin } from "../shared/utils";
 
 // ---------------------------------------------------------------------------
 // DO State Shape (from §6.3)
@@ -90,6 +90,14 @@ export class DomainOrchestratorDO implements DurableObject {
 
     const orchState = this.orchState!;
     orchState.lastActivity = Date.now();
+
+    const pinCheck = detectAndRedactPin(message.body);
+    if (pinCheck.detected) {
+      await this.handlePinDisclosure(message, orchState, pinCheck.redacted);
+      return jsonResponse({ ok: true, action: "pin_disclosure" });
+    }
+
+    message.body = pinCheck.redacted;
 
     log("info", "Orchestrator received message", {
       correlationId: message.correlationId,
@@ -161,6 +169,42 @@ export class DomainOrchestratorDO implements DurableObject {
     await this.sendReply(message, reply);
 
     return jsonResponse({ ok: true });
+  }
+
+  // ---------------------------------------------------------------------------
+  // PIN Disclosure Handling (hard rule)
+  // ---------------------------------------------------------------------------
+
+  private async handlePinDisclosure(
+    message: InboundMessage,
+    orchState: OrchestratorState,
+    redactedBody: string,
+  ): Promise<void> {
+    orchState.activeWorkflows.clear();
+
+    const reply: OutboundMessage = {
+      to: message.senderId,
+      body: "Never share your M-Pesa PIN in chat. Enter it only on the M-Pesa prompt on your phone.",
+    };
+
+    await this.sendReply(message, reply);
+    await this.persistState();
+
+    void this.env.WEBHOOK_QUEUE.send({
+      type: "security:pin_disclosure",
+      tenantId: orchState.tenantId,
+      subscriberId: orchState.subscriberProfile?.subscriberId ?? null,
+      correlationId: message.correlationId,
+      channelType: message.channelType,
+      redactedBody,
+      timestamp: Date.now(),
+    }).catch(() => {});
+
+    log("warn", "PIN disclosure attempt detected", {
+      tenantId: orchState.tenantId,
+      subscriberId: orchState.subscriberProfile?.subscriberId ?? "unknown",
+      correlationId: message.correlationId,
+    });
   }
 
   // ---------------------------------------------------------------------------

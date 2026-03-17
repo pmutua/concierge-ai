@@ -244,6 +244,8 @@ If the task is complete, include [WORKFLOW_COMPLETE] in your response.`,
 
       const result = await langoPayA2AClient.requestPayment({
         tenantId: wf.tenantId,
+        subscriberId: wf.subscriberProfile.subscriberId,
+        domainId: wf.domainId,
         subscriberPhone: details.subscriberPhone,
         amount: details.amount,
         currency: details.currency,

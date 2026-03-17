@@ -28,6 +28,7 @@ export interface Env {
   // Vars
   ENVIRONMENT: string;
   LOG_LEVEL: string;
+  DARAJA_BASE_URL: string;
 
   // Secrets
   WHATSAPP_VERIFY_TOKEN: string;
@@ -36,4 +37,9 @@ export interface Env {
   CF_ACCESS_AUD: string;
   KYNES_INTERNAL_SECRET: string;
   LANGOPAY_A2A_SECRET: string;
+  DARAJA_CONSUMER_KEY: string;
+  DARAJA_CONSUMER_SECRET: string;
+  DARAJA_SHORTCODE: string;
+  DARAJA_PASSKEY: string;
+  DARAJA_CALLBACK_URL: string;
 }

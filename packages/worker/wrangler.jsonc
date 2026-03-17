@@ -112,7 +112,8 @@
   /* ---------- Environment Variables (non-secret) ---------- */
   "vars": {
     "ENVIRONMENT": "development",
-    "LOG_LEVEL": "info"
+    "LOG_LEVEL": "info",
+    "DARAJA_BASE_URL": "https://sandbox.safaricom.co.ke"
   }
 
   /* ---------- Secrets (set via `wrangler secret put`) ---------- */
@@ -122,4 +123,9 @@
   // CF_ACCESS_AUD
   // KYNES_INTERNAL_SECRET
   // LANGOPAY_A2A_SECRET
+  // DARAJA_CONSUMER_KEY
+  // DARAJA_CONSUMER_SECRET
+  // DARAJA_SHORTCODE
+  // DARAJA_PASSKEY
+  // DARAJA_CALLBACK_URL
 }

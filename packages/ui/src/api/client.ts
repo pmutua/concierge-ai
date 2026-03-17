@@ -56,6 +56,13 @@ import type {
 } from "@/lib/types";
 
 export const api = {
+  // Onboarding
+  createTenant: (payload: unknown) =>
+    request<{ ok: boolean; tenantId: string }>("/onboarding/tenants", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
   // Tenants
   listTenants: () =>
     request<{ tenants: Tenant[] }>("/admin/tenants"),

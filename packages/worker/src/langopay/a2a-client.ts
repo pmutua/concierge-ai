@@ -11,8 +11,9 @@
 // Every payment is delegated here via A2A.
 // =============================================================================
 
-import type { Env, A2ATaskRequest, A2ATaskResponse, A2AAgentCard } from "../shared/types";
+import type { Env, A2ATaskRequest, A2AAgentCard } from "../shared/types";
 import { log } from "../shared/utils";
+import { PaymentOrchestrator } from "./payment-orchestrator";
 
 // ---------------------------------------------------------------------------
 // LangoPay Agent Card (A2A discovery)
@@ -57,6 +58,8 @@ export const LANGOPAY_AGENT_CARD: A2AAgentCard = {
 
 interface PaymentRequest {
   tenantId: string;
+  subscriberId: string;
+  domainId: string;
   subscriberPhone: string;
   amount: number;
   currency: string;
@@ -71,6 +74,11 @@ interface PaymentResult {
   error?: string;
   status?: string;
 }
+
+// ---------------------------------------------------------------------------
+// Daraja STK Push Adapter
+// ---------------------------------------------------------------------------
+
 
 // ---------------------------------------------------------------------------
 // A2A Client
@@ -107,6 +115,8 @@ class LangoPayA2AClient {
                 description: params.description,
                 tenantId: params.tenantId,
                 workflowId: params.workflowId,
+                subscriberId: params.subscriberId,
+                domainId: params.domainId,
               }),
             },
           ],
@@ -114,6 +124,8 @@ class LangoPayA2AClient {
         metadata: {
           tenantId: params.tenantId,
           workflowId: params.workflowId,
+          subscriberId: params.subscriberId,
+          domainId: params.domainId,
         },
       },
     };
@@ -127,81 +139,36 @@ class LangoPayA2AClient {
       a2aMethod: a2aRequest.method,
     });
 
-    // ---------------------
-    // V1 STUB: Simulate A2A response
-    // In production, this would be:
-    //   const res = await fetch(LANGOPAY_A2A_ENDPOINT, {
-    //     method: "POST",
-    //     headers: {
-    //       "Content-Type": "application/json",
-    //       "Authorization": `Bearer ${params.env.LANGOPAY_A2A_SECRET}`,
-    //     },
-    //     body: JSON.stringify(a2aRequest),
-    //   });
-    //   const a2aResponse = await res.json() as A2ATaskResponse;
-    // ---------------------
+    const orchestrator = new PaymentOrchestrator(params.env);
+    const result = await orchestrator.initiateStkPush({
+      tenantId: params.tenantId,
+      subscriberId: params.subscriberId,
+      domainId: params.domainId,
+      amount: params.amount,
+      currency: params.currency,
+      description: params.description,
+      phone: params.subscriberPhone,
+      workflowId: params.workflowId,
+    });
 
-    const a2aResponse: A2ATaskResponse = {
-      jsonrpc: "2.0",
-      id: taskId,
-      result: {
-        id: taskId,
-        status: {
-          state: "completed",
-          message: {
-            role: "agent",
-            parts: [
-              {
-                type: "text",
-                text: JSON.stringify({
-                  transactionId: `MPESA_${Date.now()}`,
-                  status: "initiated",
-                  message: `STK Push sent to ${this.maskPhone(params.subscriberPhone)} for KES ${params.amount}`,
-                }),
-              },
-            ],
-          },
-        },
-      },
-    };
-
-    // Parse response
-    if (a2aResponse.error) {
+    if (!result.ok) {
       log("error", "LangoPay A2A: payment failed", {
         taskId,
-        error: a2aResponse.error.message,
+        error: result.error,
       });
-      return {
-        ok: false,
-        error: a2aResponse.error.message,
-      };
+      return { ok: false, error: result.error, status: result.status };
     }
 
-    const resultText = a2aResponse.result?.status.message?.parts[0]?.text;
-    if (!resultText) {
-      return { ok: false, error: "Empty response from LangoPay" };
-    }
+    log("info", "LangoPay A2A: payment initiated", {
+      taskId,
+      transactionId: result.transactionId,
+    });
 
-    try {
-      const parsed = JSON.parse(resultText) as {
-        transactionId: string;
-        status: string;
-        message: string;
-      };
-
-      log("info", "LangoPay A2A: payment initiated", {
-        taskId,
-        transactionId: parsed.transactionId,
-      });
-
-      return {
-        ok: true,
-        transactionId: parsed.transactionId,
-        status: parsed.status,
-      };
-    } catch {
-      return { ok: true, status: "initiated" };
-    }
+    return {
+      ok: true,
+      transactionId: result.transactionId,
+      status: result.status,
+    };
   }
 
   /**

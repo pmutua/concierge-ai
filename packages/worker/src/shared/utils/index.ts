@@ -10,3 +10,4 @@ export { normalizeE164 } from "./phone";
 export { log } from "./logging";
 export { safeJsonParse, secureCompare } from "./crypto";
 export { jsonResponse, errorResponse } from "./response";
+export { detectAndRedactPin } from "./pin-redaction";
