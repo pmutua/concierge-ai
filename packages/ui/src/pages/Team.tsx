@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { UserCog, Plus, Shield, Mail, MoreVertical } from "lucide-react";
+import { Plus, Shield, Mail, MoreVertical } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { initials, cn } from "@/lib/utils";
+import { initials } from "@/lib/utils";
 import type { UserRole } from "@/lib/types";
 
 interface TeamMember {

@@ -33,7 +33,6 @@ import {
 import { useAuthStore } from "@/stores/auth";
 import { useTenantStore } from "@/stores/tenant";
 import { api } from "@/api/client";
-import type { DomainAnalytics } from "@/lib/types";
 
 /**
  * Analytics page — domain-specific metrics, charts, and trend analysis.

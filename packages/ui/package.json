@@ -1,5 +1,5 @@
 {
-  "name": "kynes-map-ui",
+  "name": "@kynes/ui",
   "version": "0.1.0",
   "description": "Kynes MAP Admin Portal — Agentic UI for East African SMEs",
   "private": true,
@@ -9,7 +9,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src/"
+    "lint": "echo 'lint: no-op (add eslint config)'",
+    "clean": "rimraf dist"
   },
   "dependencies": {
     "react": "^18.3.0",

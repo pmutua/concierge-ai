@@ -1,5 +1,4 @@
 import {
-  CreditCard,
   UserPlus,
   AlertTriangle,
   Bot,

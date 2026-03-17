@@ -1,4 +1,4 @@
-import { Store, Search, Star, Download, Bot } from "lucide-react";
+import { Search, Star, Download, Bot } from "lucide-react";
 import {
   Card,
   CardContent,

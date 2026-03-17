@@ -1,4 +1,4 @@
-import { CreditCard, Receipt, ArrowUpRight, Check } from "lucide-react";
+import { Receipt, ArrowUpRight, Check } from "lucide-react";
 import {
   Card,
   CardContent,
