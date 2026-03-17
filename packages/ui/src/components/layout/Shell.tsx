@@ -1,9 +1,21 @@
 import { Outlet } from "react-router-dom";
+import { CopilotKit, CopilotSidebar } from "@copilotkit/react-core/v2";
+import "@copilotkit/react-core/v2/styles.css";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
+import { useAuthStore } from "@/stores/auth";
+import { useGlobalFrontendTools } from "@/hooks/use-copilot-tools";
+import { useCopilotToolRenderers } from "@/hooks/use-copilot-renderers";
+import { useCopilotInterrupts } from "@/hooks/use-copilot-interrupts";
+import { useCopilotAgentState } from "@/hooks/use-copilot-agent-state";
 
-/** Root application shell — sidebar + header + routed content area */
-export function Shell() {
+/** Inner shell — registers CopilotKit hooks (must be inside CopilotKit provider) */
+function ShellContent() {
+  useGlobalFrontendTools();
+  useCopilotToolRenderers();
+  useCopilotInterrupts();
+  useCopilotAgentState();
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar />
@@ -13,6 +25,25 @@ export function Shell() {
           <Outlet />
         </main>
       </div>
+      <CopilotSidebar
+        defaultOpen={false}
+        header={{ title: "Kynes AI" }}
+        labels={{ chatInputPlaceholder: "Ask your agent anything..." }}
+      />
     </div>
+  );
+}
+
+/** Root application shell — CopilotKit provider wraps everything */
+export function Shell() {
+  const token = useAuthStore((s) => s.token);
+
+  return (
+    <CopilotKit
+      runtimeUrl="/api/copilotkit"
+      properties={{ authorization: token ?? "" }}
+    >
+      <ShellContent />
+    </CopilotKit>
   );
 }

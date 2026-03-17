@@ -12,6 +12,7 @@ import { APP_VERSION } from "./config/constants";
 import { admin } from "./routes/admin";
 import { webhooks } from "./routes/webhooks";
 import { a2a } from "./routes/a2a";
+import { copilot } from "./routes/copilot";
 import { handleQueueBatch } from "./queue/handler";
 
 // ---------------------------------------------------------------------------
@@ -31,6 +32,7 @@ app.get("/health", (c) =>
 // Mount route groups
 app.route("/webhooks", webhooks);
 app.route("/admin", admin);
+app.route("/api/copilotkit", copilot);
 app.route("/", a2a);
 
 // ---------------------------------------------------------------------------

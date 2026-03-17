@@ -7,6 +7,7 @@ import {
   XCircle,
   Clock,
   Loader2,
+  RotateCcw,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { useAuthStore } from "@/stores/auth";
 import { useTenantStore } from "@/stores/tenant";
+import { useCopilotActions } from "@/hooks/use-copilot-actions";
 import { api } from "@/api/client";
 import { formatKES, formatDate, cn } from "@/lib/utils";
 import type { Transaction } from "@/lib/types";
@@ -43,6 +45,7 @@ export default function Payments() {
   const setTransactions = useTenantStore((s) => s.setTransactions);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const { runRetryPayments } = useCopilotActions();
 
   useEffect(() => {
     if (!tenant) return;
@@ -75,10 +78,18 @@ export default function Payments() {
             {transactions.length} total transactions
           </p>
         </div>
-        <Button variant="outline">
-          <Download className="h-4 w-4 mr-2" />
-          Export CSV
-        </Button>
+        <div className="flex items-center gap-2">
+          {failedCount > 0 && (
+            <Button variant="outline" onClick={runRetryPayments}>
+              <RotateCcw className="h-4 w-4 mr-2" />
+              Retry Failed
+            </Button>
+          )}
+          <Button variant="outline">
+            <Download className="h-4 w-4 mr-2" />
+            Export CSV
+          </Button>
+        </div>
       </div>
 
       {/* Summary badges */}

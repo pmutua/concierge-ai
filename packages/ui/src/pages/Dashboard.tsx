@@ -4,8 +4,10 @@ import {
   CreditCard,
   TrendingUp,
   Activity,
+  Sparkles,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { ActivityStream } from "@/components/agents/ActivityStream";
 import { AgentStatusCard } from "@/components/agents/AgentStatusCard";
 import { CostAwarenessBar } from "@/components/agents/CostAwarenessBar";
@@ -13,6 +15,7 @@ import { formatKES, formatKESShort } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
 import { useTenantStore } from "@/stores/tenant";
 import { useAgentStore } from "@/stores/agents";
+import { useCopilotActions } from "@/hooks/use-copilot-actions";
 import { api } from "@/api/client";
 
 /**
@@ -27,6 +30,7 @@ export default function Dashboard() {
   const setAgents = useAgentStore((s) => s.setAgents);
   const activityStream = useAgentStore((s) => s.activityStream);
   const appendActivity = useAgentStore((s) => s.appendActivity);
+  const { runMorningBrief, runAnalyzeCurrentPage } = useCopilotActions();
 
   useEffect(() => {
     if (!tenant) return;
@@ -41,10 +45,21 @@ export default function Dashboard() {
       <div className="lg:col-span-2 space-y-6">
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <Activity className="h-4 w-4 text-primary" />
-              Agent Activity Stream
-            </CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Activity className="h-4 w-4 text-primary" />
+                Agent Activity Stream
+              </CardTitle>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" onClick={runMorningBrief}>
+                  <Sparkles className="h-3.5 w-3.5 mr-1" />
+                  Morning Brief
+                </Button>
+                <Button size="sm" variant="ghost" onClick={runAnalyzeCurrentPage}>
+                  Analyze
+                </Button>
+              </div>
+            </div>
           </CardHeader>
           <CardContent>
             <ActivityStream events={activityStream} maxVisible={25} className="max-h-[480px]" />

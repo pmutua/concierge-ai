@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Plus, Settings, Power, Zap, Info } from "lucide-react";
+import { Plus, Settings, Power, Zap, Info, FlaskConical } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuthStore } from "@/stores/auth";
 import { useAgentStore } from "@/stores/agents";
+import { useCopilotActions } from "@/hooks/use-copilot-actions";
 import { api } from "@/api/client";
 import type { SubAgent } from "@/lib/types";
 
@@ -26,6 +27,7 @@ export default function AgentBuilder() {
   const subAgents = useAgentStore((s) => s.subAgents);
   const setSubAgents = useAgentStore((s) => s.setSubAgents);
   const [activeTab, setActiveTab] = useState("all");
+  const { runAgentTest } = useCopilotActions();
 
   useEffect(() => {
     if (!tenant) return;
@@ -52,10 +54,16 @@ export default function AgentBuilder() {
             Configure and manage your domain sub-agents
           </p>
         </div>
-        <Button>
-          <Plus className="h-4 w-4 mr-2" />
-          Add Custom Agent
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => runAgentTest()}>
+            <FlaskConical className="h-4 w-4 mr-2" />
+            Test Agents
+          </Button>
+          <Button>
+            <Plus className="h-4 w-4 mr-2" />
+            Add Custom Agent
+          </Button>
+        </div>
       </div>
 
       {/* Filter tabs */}
