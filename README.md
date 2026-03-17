@@ -25,48 +25,68 @@ Subscriber ──► WhatsApp/Telegram ──► CF Worker (Ingress)
 ## Project Structure
 
 ```
-kynes-map/
-├── docs/                  # Architecture docs, BRD, sequence diagrams
-├── migrations/            # D1 database schema
-├── src/                   # Backend — Cloudflare Worker
-│   ├── index.ts           # Worker entry point (Hono)
-│   ├── config/            # Constants & configuration
-│   ├── shared/            # Types & utilities (domain-bounded modules)
-│   ├── ingress/           # Channel adapters, routing, middleware
-│   ├── orchestrator/      # DomainOrchestratorDO (Durable Object)
-│   ├── sub-agents/        # WorkflowSubAgentDO
-│   ├── internal/          # KynesInternalAgentDO
-│   ├── langopay/          # A2A client for payment delegation
-│   ├── routes/            # Hono route modules (admin, webhooks, a2a)
-│   └── queue/             # Queue consumer (webhook events, analytics)
-├── ui/                    # Frontend — React + Vite
-│   └── src/
-│       ├── api/           # Typed API client
-│       ├── components/    # UI primitives, layout, agentic UX
-│       ├── hooks/         # Data-fetching hooks
-│       ├── lib/           # Utils & type definitions
-│       ├── pages/         # Route pages (lazy-loaded)
-│       └── stores/        # Zustand state management
-├── wrangler.jsonc         # Cloudflare Workers config
-├── tsconfig.json          # Backend TypeScript config
-└── vitest.config.ts       # Test runner config
+kynes-map/                         # Monorepo root
+├── .github/workflows/ci.yml      # CI/CD — lint, test, build, deploy
+├── docs/                          # Architecture docs, BRD, sequence diagrams
+├── infra/                         # Terraform — D1, KV, R2, Queues provisioning
+│   ├── main.tf                    # Provider + locals
+│   ├── d1.tf                      # D1 database
+│   ├── kv.tf                      # KV namespaces (cache, sessions)
+│   ├── r2.tf                      # R2 bucket
+│   ├── queues.tf                  # Webhook + analytics queues
+│   ├── worker.tf                  # Custom domain (optional)
+│   ├── variables.tf               # Input variables
+│   └── outputs.tf                 # Resource IDs for wrangler.jsonc
+├── packages/
+│   ├── worker/                    # @kynes/worker — Cloudflare Worker backend
+│   │   ├── src/
+│   │   │   ├── index.ts           # Worker entry point (Hono)
+│   │   │   ├── config/            # Constants & configuration
+│   │   │   ├── shared/            # Types & utilities (domain-bounded modules)
+│   │   │   ├── ingress/           # Channel adapters, routing, middleware
+│   │   │   ├── orchestrator/      # DomainOrchestratorDO (Durable Object)
+│   │   │   ├── sub-agents/        # WorkflowSubAgentDO
+│   │   │   ├── internal/          # KynesInternalAgentDO
+│   │   │   ├── langopay/          # A2A client for payment delegation
+│   │   │   ├── routes/            # Hono route modules (admin, webhooks, a2a)
+│   │   │   └── queue/             # Queue consumer (webhook events, analytics)
+│   │   ├── migrations/            # D1 database schema
+│   │   ├── wrangler.jsonc         # Cloudflare Workers config
+│   │   └── vitest.config.ts       # Test runner config
+│   └── ui/                        # @kynes/ui — React + Vite admin portal
+│       └── src/
+│           ├── api/               # Typed API client
+│           ├── components/        # UI primitives, layout, agentic UX
+│           ├── hooks/             # Data-fetching hooks
+│           ├── lib/               # Utils & type definitions
+│           ├── pages/             # Route pages (lazy-loaded)
+│           └── stores/            # Zustand state management
+├── turbo.json                     # Turborepo task pipeline
+└── package.json                   # Workspace root (npm workspaces)
 ```
 
 ## Getting Started
 
 ```bash
-# Install dependencies
+# Install all dependencies (hoisted to root)
 npm install
-cd ui && npm install && cd ..
 
-# Run locally
-npx wrangler dev
+# Run worker locally
+npm run worker:dev
 
 # Run UI dev server
-cd ui && npm run dev
+npm run ui:dev
 
-# Run tests
-npx vitest run
+# Run all tests
+npm test
+
+# Typecheck everything
+npm run typecheck
+
+# Provision infrastructure
+cd infra && cp terraform.tfvars.example terraform.tfvars
+# Fill in values, then:
+terraform init && terraform plan && terraform apply
 ```
 
 ## Multi-Tenant Model

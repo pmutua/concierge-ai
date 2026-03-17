@@ -33,11 +33,15 @@ npm-debug.log*
 # Test coverage
 coverage/
 
-# Terraform (e2e infra)
-.terraform/
-*.tfstate
-*.tfstate.backup
-*.tfvars
+# Terraform
+infra/.terraform/
+infra/*.tfstate
+infra/*.tfstate.backup
+infra/terraform.tfvars
+infra/.terraform.lock.hcl
 
 # Cloudflare
 .mf/
+
+# Turbo
+.turbo/

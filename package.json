@@ -4,25 +4,32 @@
   "description": "Kynes MAP — Multi-Agent Platform for East African SMEs",
   "private": true,
   "type": "module",
+  "packageManager": "npm@10.8.2",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint src/",
-    "db:migrate:local": "wrangler d1 execute kynes-platform --local --file=migrations/0001_initial_schema.sql",
-    "db:migrate:remote": "wrangler d1 execute kynes-platform --remote --file=migrations/0001_initial_schema.sql",
-    "tail": "wrangler tail"
-  },
-  "dependencies": {
-    "hono": "^4.7.0"
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,json,md}\"",
+    "worker:dev": "npm run dev --workspace=@kynes/worker",
+    "worker:deploy": "npm run deploy --workspace=@kynes/worker",
+    "ui:dev": "npm run dev --workspace=@kynes/ui",
+    "ui:build": "npm run build --workspace=@kynes/ui",
+    "db:migrate:local": "npm run db:migrate:local --workspace=@kynes/worker",
+    "db:migrate:remote": "npm run db:migrate:remote --workspace=@kynes/worker",
+    "infra:init": "cd infra && terraform init",
+    "infra:plan": "cd infra && terraform plan",
+    "infra:apply": "cd infra && terraform apply",
+    "clean": "turbo run clean && rimraf node_modules"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250310.0",
-    "@cloudflare/vitest-pool-workers": "^0.8.0",
-    "typescript": "^5.7.0",
-    "vitest": "^3.0.0",
-    "wrangler": "^4.0.0"
+    "turbo": "^2.4.0",
+    "prettier": "^3.4.0",
+    "rimraf": "^6.0.0"
   }
 }
