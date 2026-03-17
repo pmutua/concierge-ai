@@ -1,0 +1,24 @@
+# =============================================================================
+# Example tfvars — copy to terraform.tfvars and fill in values
+# =============================================================================
+# DO NOT commit terraform.tfvars — it contains secrets.
+# This file is safe to commit as a template.
+# =============================================================================
+
+cloudflare_api_token  = ""
+cloudflare_account_id = ""
+
+environment = "staging"
+worker_name = "kynes-map"
+
+# Optional: custom domain
+# custom_domain = "api.kynes.app"
+# zone_id       = ""
+
+# Secrets — leave empty to set later via `wrangler secret put`
+# whatsapp_verify_token = ""
+# whatsapp_api_token    = ""
+# cf_access_team_domain = ""
+# cf_access_aud         = ""
+# kynes_internal_secret = ""
+# langopay_a2a_secret   = ""
