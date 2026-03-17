@@ -1,0 +1,39 @@
+// =============================================================================
+// Environment Bindings (Cloudflare Worker)
+// =============================================================================
+
+export interface Env {
+  // Durable Objects
+  DOMAIN_ORCHESTRATOR: DurableObjectNamespace;
+  WORKFLOW_SUB_AGENT: DurableObjectNamespace;
+  KYNES_INTERNAL_AGENT: DurableObjectNamespace;
+
+  // D1
+  PLATFORM_DB: D1Database;
+
+  // KV
+  CACHE_KV: KVNamespace;
+  SESSION_KV: KVNamespace;
+
+  // R2
+  PLATFORM_R2: R2Bucket;
+
+  // Queues
+  WEBHOOK_QUEUE: Queue;
+  ANALYTICS_QUEUE: Queue;
+
+  // Workers AI
+  AI: Ai;
+
+  // Vars
+  ENVIRONMENT: string;
+  LOG_LEVEL: string;
+
+  // Secrets
+  WHATSAPP_VERIFY_TOKEN: string;
+  WHATSAPP_API_TOKEN: string;
+  CF_ACCESS_TEAM_DOMAIN: string;
+  CF_ACCESS_AUD: string;
+  KYNES_INTERNAL_SECRET: string;
+  LANGOPAY_A2A_SECRET: string;
+}
