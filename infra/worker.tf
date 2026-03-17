@@ -12,6 +12,7 @@
 # Custom domain (optional)
 resource "cloudflare_workers_custom_domain" "main" {
   count      = var.custom_domain != "" ? 1 : 0
+  account_id = var.cloudflare_account_id
   zone_id    = var.zone_id
   hostname   = var.custom_domain
   service    = var.worker_name
