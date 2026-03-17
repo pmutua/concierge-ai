@@ -1,0 +1,47 @@
+// =============================================================================
+// Kynes MAP — Worker Entry Point
+// =============================================================================
+// Slim entry point: creates Hono app, mounts route groups, exports DO classes.
+// All route logic lives in src/routes/, queue logic in src/queue/.
+// =============================================================================
+
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import type { Env } from "./shared/types/index.js";
+import { APP_VERSION } from "./config/constants.js";
+import { admin } from "./routes/admin.js";
+import { webhooks } from "./routes/webhooks.js";
+import { a2a } from "./routes/a2a.js";
+import { handleQueueBatch } from "./queue/handler.js";
+
+// ---------------------------------------------------------------------------
+// Hono App
+// ---------------------------------------------------------------------------
+
+const app = new Hono<{ Bindings: Env }>();
+
+// Global middleware
+app.use("*", cors());
+
+// Health check
+app.get("/health", (c) =>
+  c.json({ status: "ok", version: APP_VERSION, environment: c.env.ENVIRONMENT }),
+);
+
+// Mount route groups
+app.route("/webhooks", webhooks);
+app.route("/admin", admin);
+app.route("/", a2a);
+
+// ---------------------------------------------------------------------------
+// Export: Worker + DO Classes + Queue Handler
+// ---------------------------------------------------------------------------
+
+export { DomainOrchestratorDO } from "./orchestrator/do.js";
+export { WorkflowSubAgentDO } from "./sub-agents/do.js";
+export { KynesInternalAgentDO } from "./internal/do.js";
+
+export default {
+  fetch: app.fetch,
+  queue: handleQueueBatch,
+} satisfies ExportedHandler<Env>;
