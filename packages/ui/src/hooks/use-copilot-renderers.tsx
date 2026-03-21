@@ -32,6 +32,27 @@ export function useCopilotToolRenderers() {
   });
 
   useRenderTool({
+    name: "bulk_payroll",
+    parameters: z.object({
+      recipients: z.number().optional(),
+      amount: z.number().optional(),
+      currency: z.string().optional(),
+    }),
+    render: ({ parameters, result, status }) => (
+      <PaymentToolCard
+        type={`bulk payroll (${parameters?.recipients ?? 0} recipients)`}
+        amount={parameters?.amount}
+        currency={parameters?.currency}
+        status={
+          status === "complete"
+            ? `Completed: ${String((result as { successful?: number } | undefined)?.successful ?? 0)} success, ${String((result as { failed?: number } | undefined)?.failed ?? 0)} failed`
+            : undefined
+        }
+      />
+    ),
+  });
+
+  useRenderTool({
     name: "filterTransactions",
     parameters: z.object({
       status: z.string().optional(),

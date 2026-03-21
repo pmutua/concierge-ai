@@ -414,6 +414,24 @@ admin.get("/tenants/:tenantId/analytics", async (c) => {
     .bind(tenantId, `-${days} days`)
     .all();
 
+  const copilotStats = await c.env.PLATFORM_DB.prepare(
+    `SELECT
+      SUM(CASE WHEN action = 'copilot:approval_requested' THEN 1 ELSE 0 END) as approvals_requested,
+      SUM(CASE WHEN action = 'copilot:payment_approved' THEN 1 ELSE 0 END) as approvals_granted,
+      SUM(CASE WHEN action = 'copilot:payment_rejected' THEN 1 ELSE 0 END) as approvals_rejected,
+      SUM(CASE WHEN action IN ('copilot:payment_initiated', 'copilot:bulk_payroll_initiated') THEN 1 ELSE 0 END) as successful_executions
+     FROM audit_log
+     WHERE tenant_id = ?
+       AND created_at >= date('now', ?)`,
+  )
+    .bind(tenantId, `-${days} days`)
+    .first<{
+      approvals_requested: number;
+      approvals_granted: number;
+      approvals_rejected: number;
+      successful_executions: number;
+    }>();
+
   const completed = paymentStats?.completed ?? 0;
   const failed = paymentStats?.failed ?? 0;
   const total = paymentStats?.total ?? 0;
@@ -429,6 +447,17 @@ admin.get("/tenants/:tenantId/analytics", async (c) => {
     value: Number(row.value ?? 0),
   }));
 
+  const approvalsRequested = Number(copilotStats?.approvals_requested ?? 0);
+  const approvalsGranted = Number(copilotStats?.approvals_granted ?? 0);
+  const approvalsRejected = Number(copilotStats?.approvals_rejected ?? 0);
+  const successfulExecutions = Number(copilotStats?.successful_executions ?? 0);
+  const approvalRate = approvalsRequested > 0
+    ? Math.round((approvalsGranted / approvalsRequested) * 100)
+    : 0;
+  const conversionRate = approvalsGranted > 0
+    ? Math.round((successfulExecutions / approvalsGranted) * 100)
+    : 0;
+
   return c.json({
     domainId,
     period,
@@ -440,6 +469,14 @@ admin.get("/tenants/:tenantId/analytics", async (c) => {
     intentAccuracy: 94,
     domainSpecific: {
       workflowCompletionRate: workflowStats?.total ? Math.min(100, Math.round((completed / workflowStats.total) * 100)) : 0,
+    },
+    copilot: {
+      approvalsRequested,
+      approvalsGranted,
+      approvalsRejected,
+      successfulExecutions,
+      approvalRate,
+      conversionRate,
     },
     paymentTrend,
     conversationTrend,

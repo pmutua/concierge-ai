@@ -113,6 +113,15 @@ interface AgUiEvent {
   [key: string]: unknown;
 }
 
+interface SseEventPlanInput {
+  runId: string;
+  threadId: string;
+  stepId: string;
+  messageId: string;
+  execution: CopilotExecutionResult;
+  snapshot: Record<string, unknown>;
+}
+
 async function handleRun(c: Context<{ Bindings: Env }>) {
   const body = await c.req.json();
   const {
@@ -163,12 +172,7 @@ async function handleRun(c: Context<{ Bindings: Env }>) {
   c.executionCtx.waitUntil(
     (async () => {
       try {
-        // 1. Run started
-        await sendEvent("RUN_STARTED", { runId });
-
-        // 2. Step started
         const stepId = crypto.randomUUID();
-        await sendEvent("STEP_STARTED", { stepId });
 
         // 3. Execute tools + orchestrator response path
         const execution = await executeCopilotRun(
@@ -181,26 +185,12 @@ async function handleRun(c: Context<{ Bindings: Env }>) {
           messages,
         );
 
-        const agUiEvents = buildAgUiExecutionEvents(execution);
-
-        for (const event of agUiEvents) {
-          const { type, ...payload } = event;
-          await sendEvent(type, payload);
-        }
-
-        // 4. Stream the text response
-        await sendEvent("TEXT_MESSAGE_START", { messageId: crypto.randomUUID() });
-
-        // Stream in chunks for a natural typing feel
-        const chunks = chunkText(execution.reply, 20);
-        for (const chunk of chunks) {
-          await sendEvent("TEXT_MESSAGE_CONTENT", { content: chunk });
-        }
-
-        await sendEvent("TEXT_MESSAGE_END", {});
-
-        // 5. Send state snapshot with current agent context
-        await sendEvent("STATE_SNAPSHOT", {
+        const eventPlan = buildSseEventSequence({
+          runId,
+          threadId,
+          stepId,
+          messageId: crypto.randomUUID(),
+          execution,
           snapshot: {
             agentId,
             status: "healthy",
@@ -212,9 +202,10 @@ async function handleRun(c: Context<{ Bindings: Env }>) {
           },
         });
 
-        // 6. Step + run finished
-        await sendEvent("STEP_FINISHED", { stepId });
-        await sendEvent("RUN_FINISHED", { runId, threadId });
+        for (const event of eventPlan) {
+          const { type, ...payload } = event;
+          await sendEvent(type, payload);
+        }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         log("error", "CopilotKit agent run error", { error: message });
@@ -763,6 +754,26 @@ export function buildAgUiExecutionEvents(execution: CopilotExecutionResult): AgU
     });
   }
 
+  return events;
+}
+
+export function buildSseEventSequence(input: SseEventPlanInput): AgUiEvent[] {
+  const events: AgUiEvent[] = [
+    { type: "RUN_STARTED", runId: input.runId },
+    { type: "STEP_STARTED", stepId: input.stepId },
+    ...buildAgUiExecutionEvents(input.execution),
+    { type: "TEXT_MESSAGE_START", messageId: input.messageId },
+  ];
+
+  const chunks = chunkText(input.execution.reply, 20);
+  for (const chunk of chunks) {
+    events.push({ type: "TEXT_MESSAGE_CONTENT", content: chunk });
+  }
+
+  events.push({ type: "TEXT_MESSAGE_END" });
+  events.push({ type: "STATE_SNAPSHOT", snapshot: input.snapshot });
+  events.push({ type: "STEP_FINISHED", stepId: input.stepId });
+  events.push({ type: "RUN_FINISHED", runId: input.runId, threadId: input.threadId });
   return events;
 }
 

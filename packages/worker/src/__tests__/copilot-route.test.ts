@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   buildAgUiExecutionEvents,
+  buildSseEventSequence,
   executeCopilotRun,
   parseApprovalReply,
 } from "../routes/copilot";
@@ -302,5 +303,61 @@ describe("executeCopilotRun", () => {
       type: "INTERRUPT",
       value: { type: "payment_approval" },
     });
+  });
+
+  it("builds SSE event sequence in stable order", () => {
+    const sequence = buildSseEventSequence({
+      runId: "run_1",
+      threadId: "thread_1",
+      stepId: "step_1",
+      messageId: "msg_1",
+      execution: {
+        reply: "done",
+        toolEvents: [
+          {
+            id: "tool_1",
+            name: "navigateTo",
+            args: { page: "dashboard" },
+            result: { ok: true },
+          },
+        ],
+      },
+      snapshot: { tenantId: "ten_1" },
+    });
+
+    expect(sequence[0]).toMatchObject({ type: "RUN_STARTED", runId: "run_1" });
+    expect(sequence[1]).toMatchObject({ type: "STEP_STARTED", stepId: "step_1" });
+    expect(sequence[2]).toMatchObject({ type: "TOOL_CALL_START", toolCallId: "tool_1" });
+    expect(sequence[3]).toMatchObject({ type: "TOOL_CALL_END", toolCallId: "tool_1" });
+    expect(sequence[4]).toMatchObject({ type: "TEXT_MESSAGE_START", messageId: "msg_1" });
+    expect(sequence.at(-3)).toMatchObject({ type: "STATE_SNAPSHOT" });
+    expect(sequence.at(-2)).toMatchObject({ type: "STEP_FINISHED", stepId: "step_1" });
+    expect(sequence.at(-1)).toMatchObject({ type: "RUN_FINISHED", runId: "run_1", threadId: "thread_1" });
+  });
+
+  it("includes interrupt event in SSE sequence when present", () => {
+    const sequence = buildSseEventSequence({
+      runId: "run_2",
+      threadId: "thread_2",
+      stepId: "step_2",
+      messageId: "msg_2",
+      execution: {
+        reply: "approval needed",
+        toolEvents: [],
+        interrupt: {
+          type: "payment_approval",
+          title: "Approve",
+          description: "Approve payment",
+          amount: 30000,
+          risk: "high",
+        },
+      },
+      snapshot: { tenantId: "ten_2" },
+    });
+
+    const interruptIndex = sequence.findIndex((event) => event.type === "INTERRUPT");
+    const textStartIndex = sequence.findIndex((event) => event.type === "TEXT_MESSAGE_START");
+    expect(interruptIndex).toBeGreaterThan(0);
+    expect(textStartIndex).toBeGreaterThan(interruptIndex);
   });
 });
