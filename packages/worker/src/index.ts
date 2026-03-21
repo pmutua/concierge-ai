@@ -31,6 +31,9 @@ app.use("*", cors());
 app.get("/health", (c) =>
   c.json({ status: "ok", version: APP_VERSION, environment: c.env.ENVIRONMENT }),
 );
+app.get("/api/health", (c) =>
+  c.json({ status: "ok", version: APP_VERSION, environment: c.env.ENVIRONMENT }),
+);
 
 // Mount route groups
 app.route("/webhooks", webhooks);
@@ -39,6 +42,13 @@ app.route("/api/copilotkit", copilot);
 app.route("/mcp", mcp);
 app.route("/daraja", daraja);
 app.route("/onboarding", onboarding);
+
+// API aliases for frontend proxy compatibility
+app.route("/api/admin", admin);
+app.route("/api/mcp", mcp);
+app.route("/api/daraja", daraja);
+app.route("/api/onboarding", onboarding);
+
 app.route("/", a2a);
 
 // ---------------------------------------------------------------------------

@@ -10,8 +10,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DomainId } from "@/lib/types";
+import { useAuthStore } from "@/stores/auth";
+import { api } from "@/api/client";
 
 interface MarketplaceAgent {
   id: string;
@@ -24,58 +26,36 @@ interface MarketplaceAgent {
   tags: string[];
 }
 
-/** Placeholder marketplace data */
-const mockAgents: MarketplaceAgent[] = [
-  {
-    id: "mp-1",
-    name: "Rent Reminder Pro",
-    description: "Automated rent collection reminders via WhatsApp with M-Pesa STK push integration.",
-    domain: "real-estate",
-    author: "Kynes Labs",
-    rating: 4.8,
-    installs: 342,
-    tags: ["payments", "reminders", "m-pesa"],
-  },
-  {
-    id: "mp-2",
-    name: "Booking Assistant",
-    description: "Guest booking management with calendar sync and automated confirmation messages.",
-    domain: "hospitality",
-    author: "Kynes Labs",
-    rating: 4.6,
-    installs: 189,
-    tags: ["booking", "calendar", "automation"],
-  },
-  {
-    id: "mp-3",
-    name: "Appointment Scheduler",
-    description: "Patient appointment scheduling with SMS reminders and follow-up protocols.",
-    domain: "healthcare",
-    author: "Community",
-    rating: 4.3,
-    installs: 95,
-    tags: ["appointments", "sms", "health"],
-  },
-  {
-    id: "mp-4",
-    name: "Loan Calculator Bot",
-    description: "Interactive loan calculator with amortization schedules and repayment tracking.",
-    domain: "finance",
-    author: "Community",
-    rating: 4.5,
-    installs: 156,
-    tags: ["finance", "loans", "calculations"],
-  },
-];
-
 /**
  * Marketplace page — browse and install community/Kynes sub-agents.
  * Implements P5 (Capability Discovery): users discover new agent capabilities.
  */
 export default function Marketplace() {
+  const tenant = useAuthStore((s) => s.tenant);
   const [search, setSearch] = useState("");
+  const [agents, setAgents] = useState<MarketplaceAgent[]>([]);
 
-  const filtered = mockAgents.filter(
+  useEffect(() => {
+    api
+      .listMarketplaceAgents(tenant?.domainId)
+      .then((r) => {
+        setAgents(
+          r.agents.map((a) => ({
+            id: a.id,
+            name: a.name,
+            description: a.description,
+            domain: a.domain as DomainId,
+            author: a.author,
+            rating: a.rating,
+            installs: a.installs,
+            tags: a.tags,
+          })),
+        );
+      })
+      .catch(console.error);
+  }, [tenant?.domainId]);
+
+  const filtered = agents.filter(
     (a) =>
       !search ||
       a.name.toLowerCase().includes(search.toLowerCase()) ||

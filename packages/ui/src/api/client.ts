@@ -134,4 +134,16 @@ export const api = {
     request<DomainAnalytics>(
       `/admin/tenants/${encodeURIComponent(tenantId)}/analytics?domain=${encodeURIComponent(domainId)}&period=${encodeURIComponent(period)}`,
     ),
+
+  // Team
+  listTeam: (tenantId: string) =>
+    request<{ team: Array<{ id: string; name: string; email: string; role: string; status: string }> }>(
+      `/admin/tenants/${encodeURIComponent(tenantId)}/team`,
+    ),
+
+  // Marketplace
+  listMarketplaceAgents: (domainId?: string) =>
+    request<{ agents: Array<{ id: string; name: string; description: string; domain: string; author: string; rating: number; installs: number; tags: string[] }> }>(
+      `/admin/marketplace/agents${domainId ? `?domain=${encodeURIComponent(domainId)}` : ""}`,
+    ),
 };

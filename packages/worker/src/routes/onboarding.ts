@@ -17,6 +17,16 @@ onboarding.post("/tenants", async (c) => {
     return errorResponse("Missing required onboarding fields", 400);
   }
 
+  const domainExists = await c.env.PLATFORM_DB.prepare(
+    "SELECT id FROM domain_registry WHERE id = ?",
+  )
+    .bind(domainId)
+    .first<{ id: string }>();
+
+  if (!domainExists) {
+    return errorResponse("Invalid domainId: domain not found", 400);
+  }
+
   const tenantId = generateEntityId("ten");
   const config = {
     mpesaPaybill: body.mpesaPaybill ?? null,

@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import type { Env } from "../shared/types/index";
 import { PaymentOrchestrator } from "../langopay/payment-orchestrator";
 import { errorResponse, log } from "../shared/utils/index";
+import { mcpBearerAuth } from "../ingress/middleware/a2a-auth";
+import { paymentRateLimit } from "../ingress/middleware/rate-limit";
 
 const mcp = new Hono<{ Bindings: Env }>();
 
@@ -17,7 +19,7 @@ mcp.get("/", (c) => {
   });
 });
 
-mcp.post("/", async (c) => {
+mcp.post("/", mcpBearerAuth, paymentRateLimit, async (c) => {
   const body = (await c.req.json()) as { tool?: string; args?: Record<string, unknown> };
   const tool = body.tool ?? "";
   const args = body.args ?? {};
@@ -61,15 +63,154 @@ mcp.post("/", async (c) => {
   }
 
   if (tool === "check_transaction") {
-    return c.json({ ok: false, status: "not_implemented", error: "check_transaction not implemented yet" });
+    const tenantId = String(args.tenantId ?? "");
+    const transactionId = String(args.transactionId ?? "");
+    const intentId = String(args.intentId ?? "");
+
+    if (!tenantId || (!transactionId && !intentId)) {
+      return errorResponse("tenantId and transactionId or intentId are required", 400);
+    }
+
+    const row = await c.env.PLATFORM_DB.prepare(
+      `SELECT pt.id as transaction_id, pt.provider_txn_id, pt.status as transaction_status,
+        pi.id as intent_id, pi.status as intent_status, pi.amount, pi.currency, pi.mpesa_reference,
+        pi.created_at
+       FROM payment_transactions pt
+       JOIN payment_intents pi ON pi.id = pt.intent_id
+       WHERE pi.tenant_id = ?
+         AND (pt.provider_txn_id = ? OR pt.id = ? OR pi.id = ?)
+       ORDER BY pt.created_at DESC
+       LIMIT 1`,
+    )
+      .bind(tenantId, transactionId, transactionId, intentId)
+      .first<{
+        transaction_id: string;
+        provider_txn_id: string;
+        transaction_status: string;
+        intent_id: string;
+        intent_status: string;
+        amount: number;
+        currency: string;
+        mpesa_reference: string | null;
+        created_at: string;
+      }>();
+
+    if (!row) {
+      return c.json({ ok: false, status: "not_found", error: "Transaction not found" }, 404);
+    }
+
+    return c.json({
+      ok: true,
+      status: row.intent_status,
+      transaction: {
+        transactionId: row.transaction_id,
+        providerTransactionId: row.provider_txn_id,
+        intentId: row.intent_id,
+        amount: Number(row.amount ?? 0),
+        currency: row.currency ?? "KES",
+        mpesaRef: row.mpesa_reference ?? undefined,
+        createdAt: row.created_at,
+        transactionStatus: row.transaction_status,
+      },
+    });
   }
 
   if (tool === "check_balance") {
-    return c.json({ ok: false, status: "not_implemented", error: "check_balance not implemented yet" });
+    const tenantId = String(args.tenantId ?? "");
+    if (!tenantId) {
+      return errorResponse("tenantId is required", 400);
+    }
+
+    const month = await c.env.PLATFORM_DB.prepare(
+      `SELECT
+        COALESCE(SUM(CASE WHEN status = 'completed' THEN amount ELSE 0 END), 0) as credited,
+        COALESCE(SUM(CASE WHEN status IN ('failed', 'cancelled') THEN amount ELSE 0 END), 0) as pending_loss,
+        COUNT(*) as tx_count
+       FROM payment_intents
+       WHERE tenant_id = ?
+         AND created_at >= date('now', 'start of month')`,
+    )
+      .bind(tenantId)
+      .first<{ credited: number; pending_loss: number; tx_count: number }>();
+
+    const estimatedAvailable = Number((month?.credited ?? 0) - (month?.pending_loss ?? 0));
+
+    return c.json({
+      ok: true,
+      status: "estimated",
+      balance: {
+        currency: "KES",
+        available: estimatedAvailable,
+        creditedThisMonth: Number(month?.credited ?? 0),
+        pendingRiskAmount: Number(month?.pending_loss ?? 0),
+        transactionCount: month?.tx_count ?? 0,
+      },
+      note: "Estimated tenant balance from recorded payment intents. Daraja account balance query can be added when provider endpoint is enabled.",
+    });
   }
 
   if (tool === "bulk_payroll") {
-    return c.json({ ok: false, status: "not_implemented", error: "bulk_payroll not implemented yet" });
+    const tenantId = String(args.tenantId ?? "");
+    const domainId = String(args.domainId ?? "");
+    const workflowId = String(args.workflowId ?? `bulk_${crypto.randomUUID().slice(0, 8)}`);
+    const recipients = (args.recipients as Array<Record<string, unknown>> | undefined) ?? [];
+
+    if (!tenantId || !domainId || recipients.length === 0) {
+      return errorResponse("tenantId, domainId and recipients[] are required", 400);
+    }
+
+    const orchestrator = new PaymentOrchestrator(c.env);
+    const results: Array<Record<string, unknown>> = [];
+
+    for (const [index, recipient] of recipients.entries()) {
+      const subscriberId = String(recipient.subscriberId ?? "");
+      const phone = String(recipient.phone ?? "");
+      const amount = Number(recipient.amount ?? 0);
+      const description = String(recipient.description ?? `Bulk payroll payout #${index + 1}`);
+
+      if (!subscriberId || !phone || !Number.isFinite(amount) || amount <= 0) {
+        results.push({
+          ok: false,
+          index,
+          subscriberId,
+          error: "Invalid recipient payload",
+        });
+        continue;
+      }
+
+      const result = await orchestrator.initiateStkPush({
+        tenantId,
+        subscriberId,
+        domainId,
+        amount,
+        currency: String(recipient.currency ?? "KES"),
+        description,
+        phone,
+        workflowId: `${workflowId}_${index + 1}`,
+      });
+
+      results.push({
+        ok: result.ok,
+        index,
+        subscriberId,
+        intentId: result.intentId,
+        transactionId: result.transactionId,
+        status: result.status,
+        error: result.error,
+      });
+    }
+
+    const okCount = results.filter((r) => r.ok === true).length;
+    return c.json({
+      ok: okCount === results.length,
+      status: okCount === results.length ? "completed" : "partial",
+      summary: {
+        totalRecipients: results.length,
+        successful: okCount,
+        failed: results.length - okCount,
+      },
+      results,
+    });
   }
 
   return errorResponse("Unknown MCP tool", 400);

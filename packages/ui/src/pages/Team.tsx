@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Shield, Mail, MoreVertical } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { initials } from "@/lib/utils";
 import type { UserRole } from "@/lib/types";
+import { useAuthStore } from "@/stores/auth";
+import { api } from "@/api/client";
 
 interface TeamMember {
   id: string;
@@ -20,14 +22,6 @@ interface TeamMember {
   role: UserRole;
   status: "active" | "invited" | "disabled";
 }
-
-/** Placeholder team data (to be replaced with API) */
-const mockTeam: TeamMember[] = [
-  { id: "1", name: "Admin User", email: "admin@acme.co.ke", role: "owner", status: "active" },
-  { id: "2", name: "Branch Manager", email: "manager@acme.co.ke", role: "manager", status: "active" },
-  { id: "3", name: "Support Staff", email: "support@acme.co.ke", role: "support", status: "active" },
-  { id: "4", name: "New Hire", email: "new@acme.co.ke", role: "staff", status: "invited" },
-];
 
 const roleBadgeVariant: Record<UserRole, "default" | "secondary" | "outline" | "warning"> = {
   owner: "default",
@@ -40,7 +34,26 @@ const roleBadgeVariant: Record<UserRole, "default" | "secondary" | "outline" | "
  * Team page — RBAC team management (owner, manager, staff, support).
  */
 export default function Team() {
-  const [team] = useState<TeamMember[]>(mockTeam);
+  const tenant = useAuthStore((s) => s.tenant);
+  const [team, setTeam] = useState<TeamMember[]>([]);
+
+  useEffect(() => {
+    if (!tenant) return;
+    api
+      .listTeam(tenant.id)
+      .then((r) => {
+        setTeam(
+          r.team.map((m) => ({
+            id: m.id,
+            name: m.name,
+            email: m.email,
+            role: (m.role as UserRole) ?? "staff",
+            status: (m.status as TeamMember["status"]) ?? "active",
+          })),
+        );
+      })
+      .catch(console.error);
+  }, [tenant]);
 
   return (
     <div className="space-y-6">
