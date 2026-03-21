@@ -194,6 +194,10 @@ describe("executeCopilotRun", () => {
       status: "initiated",
       intentId: "pi_123",
     });
+    const approveCalls = initiatePayment.mock.calls as unknown[][];
+    expect(approveCalls[0]?.[0]).toMatchObject({
+      workflowId: "copilot_approval_thread_approve",
+    });
   });
 
   it("emits navigate event for navigation intents", async () => {
@@ -359,5 +363,58 @@ describe("executeCopilotRun", () => {
     const textStartIndex = sequence.findIndex((event) => event.type === "TEXT_MESSAGE_START");
     expect(interruptIndex).toBeGreaterThan(0);
     expect(textStartIndex).toBeGreaterThan(interruptIndex);
+  });
+
+  it("returns idempotent message when approval follow-up is replayed", async () => {
+    const { env } = createEnv({ pendingApproval: null });
+    const kvGet = env.SESSION_KV.get as unknown as ReturnType<typeof vi.fn>;
+    kvGet.mockImplementation(async (key: string) => {
+      if (key.includes("copilot:approval:processed")) {
+        return JSON.stringify({ processedAt: Date.now(), decision: "approve" });
+      }
+      return null;
+    });
+
+    const result = await executeCopilotRun(
+      env,
+      "ten_1",
+      "real-estate",
+      "admin",
+      "thread_replay",
+      "approve",
+      [],
+    );
+
+    expect(result.reply.toLowerCase()).toContain("already processed");
+    expect(result.toolEvents).toHaveLength(0);
+  });
+
+  it("uses full phone value for single payment lookups", async () => {
+    const { env } = createEnv({
+      subscriberLookupRow: { id: "sub_1", phone: "+254700000001" },
+    });
+    const initiatePayment = vi.fn(async () => ({
+      ok: true,
+      status: "initiated",
+      intentId: "pi_single",
+      transactionId: "pt_single",
+    }));
+
+    await executeCopilotRun(
+      env,
+      "ten_1",
+      "real-estate",
+      "admin",
+      "thread_single",
+      "send KES 5000 to +254700000001",
+      [],
+      { initiatePayment, emitEvent: vi.fn(async () => undefined) },
+    );
+
+    expect(initiatePayment).toHaveBeenCalledTimes(1);
+    const singleCalls = initiatePayment.mock.calls as unknown[][];
+    expect(singleCalls[0]?.[0]).toMatchObject({
+      phone: "+254700000001",
+    });
   });
 });

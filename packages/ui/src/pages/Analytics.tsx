@@ -162,6 +162,43 @@ export default function Analytics() {
               </CardContent>
             </Card>
           )}
+
+          {analytics.copilot && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Copilot Conversion Metrics</CardTitle>
+                <CardDescription>Approval and execution funnel for Copilot-initiated actions</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                  <div className="text-center">
+                    <p className="text-2xl font-bold">{analytics.copilot.approvalsRequested}</p>
+                    <p className="text-xs text-muted-foreground mt-1">Approvals Requested</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-2xl font-bold">{analytics.copilot.approvalsGranted}</p>
+                    <p className="text-xs text-muted-foreground mt-1">Approvals Granted</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-2xl font-bold">{analytics.copilot.approvalsRejected}</p>
+                    <p className="text-xs text-muted-foreground mt-1">Approvals Rejected</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-2xl font-bold">{analytics.copilot.successfulExecutions}</p>
+                    <p className="text-xs text-muted-foreground mt-1">Successful Executions</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-2xl font-bold">{analytics.copilot.approvalRate}%</p>
+                    <p className="text-xs text-muted-foreground mt-1">Approval Rate</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-2xl font-bold">{analytics.copilot.conversionRate}%</p>
+                    <p className="text-xs text-muted-foreground mt-1">Execution Conversion</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </>
       ) : (
         <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">

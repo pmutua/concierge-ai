@@ -228,6 +228,14 @@ export interface DomainAnalytics {
   avgSessionTurns: number;
   intentAccuracy: number;
   domainSpecific: Record<string, number>; // e.g., rentCollectionRate, occupancyRate
+  copilot?: {
+    approvalsRequested: number;
+    approvalsGranted: number;
+    approvalsRejected: number;
+    successfulExecutions: number;
+    approvalRate: number;
+    conversionRate: number;
+  };
   paymentTrend: ChartDataPoint[];
   conversationTrend: ChartDataPoint[];
 }

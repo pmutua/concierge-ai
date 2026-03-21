@@ -266,8 +266,24 @@ export async function executeCopilotRun(
   const approvalReply = parseApprovalReply(lower);
   const pendingRaw = await env.SESSION_KV.get(pendingApprovalKey);
   const pending = pendingRaw ? (JSON.parse(pendingRaw) as PendingApproval) : null;
+  const processedApprovalKey = `copilot:approval:processed:${tenantId}:${threadId}`;
+
+  if (approvalReply && !pending) {
+    const processed = await env.SESSION_KV.get(processedApprovalKey);
+    if (processed) {
+      return {
+        reply: "This approval was already processed. No duplicate action was executed.",
+        toolEvents,
+      };
+    }
+  }
 
   if (approvalReply && pending) {
+    await env.SESSION_KV.put(processedApprovalKey, JSON.stringify({
+      processedAt: Date.now(),
+      decision: approvalReply,
+    }), { expirationTtl: 15 * 60 });
+
     await env.SESSION_KV.delete(pendingApprovalKey);
 
     if (approvalReply === "reject") {
@@ -312,7 +328,7 @@ export async function executeCopilotRun(
           currency: pending.currency,
           description: `${pending.description} #${index + 1}`,
           phone: recipient.phone,
-          workflowId: `copilot_bulk_${crypto.randomUUID().slice(0, 8)}_${index + 1}`,
+          workflowId: `copilot_bulk_${threadId}_${index + 1}`,
         });
         results.push({
           ...result,
@@ -355,7 +371,7 @@ export async function executeCopilotRun(
       currency: pending.currency,
       description: pending.description,
       phone: pending.phone,
-      workflowId: `copilot_${crypto.randomUUID().slice(0, 8)}`,
+      workflowId: `copilot_approval_${threadId}`,
     });
 
     await emitEvent(result.ok ? "copilot:payment_initiated" : "copilot:payment_failed", {
@@ -455,7 +471,7 @@ export async function executeCopilotRun(
   }
 
   if (asksToSendMoney && amount && amount >= 10000 && phoneMatch) {
-    const phone = phoneMatch[0];
+    const phone = phoneMatch;
     const row = await env.PLATFORM_DB.prepare(
       `SELECT id, phone
        FROM subscribers
@@ -513,7 +529,7 @@ export async function executeCopilotRun(
   }
 
   if (asksToSendMoney && amount && amount > 0 && phoneMatch) {
-    const phone = phoneMatch[0];
+    const phone = phoneMatch;
     const subscriber = await env.PLATFORM_DB.prepare(
       `SELECT id, phone
        FROM subscribers
