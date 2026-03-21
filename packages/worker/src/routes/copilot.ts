@@ -45,6 +45,28 @@ copilot.get("/info", (c) => c.json(agentInfoResponse));
 copilot.post("/", handleRun);
 copilot.post("/run", handleRun);
 
+interface CopilotToolEvent {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  result: unknown;
+}
+
+interface CopilotInterrupt {
+  type: "payment_approval" | "bulk_operation";
+  title: string;
+  description: string;
+  amount?: number;
+  subscriberCount?: number;
+  risk: "low" | "medium" | "high";
+}
+
+interface CopilotExecutionResult {
+  reply: string;
+  toolEvents: CopilotToolEvent[];
+  interrupt?: CopilotInterrupt;
+}
+
 async function handleRun(c: Context<{ Bindings: Env }>) {
   const body = await c.req.json();
   const {
@@ -102,8 +124,8 @@ async function handleRun(c: Context<{ Bindings: Env }>) {
         const stepId = crypto.randomUUID();
         await sendEvent("STEP_STARTED", { stepId });
 
-        // 3. Call the Orchestrator DO via Workers AI for the response
-        const response = await generateAgentResponse(
+        // 3. Execute tools + orchestrator response path
+        const execution = await executeCopilotRun(
           c.env,
           tenantId,
           domainId,
@@ -112,11 +134,32 @@ async function handleRun(c: Context<{ Bindings: Env }>) {
           messages,
         );
 
+        for (const tool of execution.toolEvents) {
+          await sendEvent("TOOL_CALL_START", {
+            toolCallId: tool.id,
+            toolCallName: tool.name,
+            toolCallArgs: tool.args,
+          });
+
+          await sendEvent("TOOL_CALL_END", {
+            toolCallId: tool.id,
+            toolCallName: tool.name,
+            toolCallArgs: tool.args,
+            toolCallResult: tool.result,
+          });
+        }
+
+        if (execution.interrupt) {
+          await sendEvent("INTERRUPT", {
+            value: execution.interrupt,
+          });
+        }
+
         // 4. Stream the text response
         await sendEvent("TEXT_MESSAGE_START", { messageId: crypto.randomUUID() });
 
         // Stream in chunks for a natural typing feel
-        const chunks = chunkText(response, 20);
+        const chunks = chunkText(execution.reply, 20);
         for (const chunk of chunks) {
           await sendEvent("TEXT_MESSAGE_CONTENT", { content: chunk });
         }
@@ -131,6 +174,8 @@ async function handleRun(c: Context<{ Bindings: Env }>) {
             lastActivity: Date.now(),
             tenantId,
             domainId,
+            toolsInvoked: execution.toolEvents.map((tool) => tool.name),
+            pendingInterrupt: Boolean(execution.interrupt),
           },
         });
 
@@ -160,14 +205,153 @@ async function handleRun(c: Context<{ Bindings: Env }>) {
 // AI Response Generation (via Workers AI)
 // ---------------------------------------------------------------------------
 
-async function generateAgentResponse(
+async function executeCopilotRun(
   env: Env,
   tenantId: string,
   domainId: string,
   subscriberId: string,
   userMessage: string,
   _conversationHistory: Array<{ role: string; content: string }>,
-): Promise<string> {
+): Promise<CopilotExecutionResult> {
+  const lower = userMessage.toLowerCase();
+  const toolEvents: CopilotToolEvent[] = [];
+
+  const addToolEvent = (
+    name: string,
+    args: Record<string, unknown>,
+    result: unknown,
+  ): void => {
+    toolEvents.push({
+      id: crypto.randomUUID(),
+      name,
+      args,
+      result,
+    });
+  };
+
+  // High-risk payment intent -> interrupt flow first.
+  const amountMatch = lower.match(/(?:kes|ksh|sh)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/);
+  const amount = amountMatch ? Number(amountMatch[1].replace(/,/g, "")) : null;
+  const asksToSendMoney = /send|pay|bulk payroll|payout/.test(lower);
+  if (asksToSendMoney && amount && amount >= 10000) {
+    const interrupt: CopilotInterrupt = {
+      type: "payment_approval",
+      title: "Payment Approval Required",
+      description:
+        "This payment appears high value. Approve in chat to continue with execution.",
+      amount,
+      subscriberCount: /bulk|payroll/.test(lower) ? 10 : 1,
+      risk: amount >= 50000 ? "high" : "medium",
+    };
+
+    return {
+      reply:
+        "I prepared the payment request but paused execution for approval because it is high value. Please approve or reject in the interrupt card.",
+      toolEvents,
+      interrupt,
+    };
+  }
+
+  if (lower.includes("failed payment") || lower.includes("failed transactions")) {
+    const failedRows = await env.PLATFORM_DB.prepare(
+      `SELECT id, amount, currency, mpesa_reference, created_at
+       FROM payment_intents
+       WHERE tenant_id = ? AND status IN ('failed', 'cancelled')
+       ORDER BY created_at DESC
+       LIMIT 10`,
+    )
+      .bind(tenantId)
+      .all();
+
+    const failedCount = failedRows.results.length;
+    addToolEvent("filterTransactions", { status: "failed" }, { count: failedCount });
+
+    const summary = failedRows.results
+      .slice(0, 3)
+      .map((row) => `${row.id} (${row.currency ?? "KES"} ${Number(row.amount ?? 0).toLocaleString()})`)
+      .join(", ");
+
+    return {
+      reply:
+        failedCount > 0
+          ? `I found ${failedCount} recent failed payments. Top items: ${summary}. I can guide retry prioritization next.`
+          : "I did not find recent failed payments for this tenant.",
+      toolEvents,
+    };
+  }
+
+  if (lower.includes("agent health") || lower.includes("agent status") || lower.includes("list agents")) {
+    const agentRows = await env.PLATFORM_DB.prepare(
+      `SELECT sar.id, sar.name,
+        COUNT(aw.id) as active_workflows
+       FROM sub_agent_registry sar
+       JOIN tenant_sub_agents tsa ON tsa.sub_agent_id = sar.id
+       LEFT JOIN active_workflows aw
+        ON aw.sub_agent_id = sar.id
+        AND aw.tenant_id = tsa.tenant_id
+        AND aw.status IN ('running', 'awaiting_input')
+       WHERE tsa.tenant_id = ? AND tsa.enabled = 1
+       GROUP BY sar.id, sar.name
+       ORDER BY sar.name ASC`,
+    )
+      .bind(tenantId)
+      .all();
+
+    const agents = agentRows.results.map((row) => ({
+      name: String(row.name ?? row.id),
+      activeWorkflows: Number(row.active_workflows ?? 0),
+      status: Number(row.active_workflows ?? 0) > 20 ? "degraded" : "healthy",
+    }));
+
+    addToolEvent("getAgentHealth", {}, { agents });
+
+    const preview = agents
+      .slice(0, 4)
+      .map((a) => `${a.name}: ${a.status}`)
+      .join(", ");
+    return {
+      reply: agents.length
+        ? `Current agent health looks stable overall. ${preview}.`
+        : "I did not find enabled agents for this tenant.",
+      toolEvents,
+    };
+  }
+
+  const navMatch = lower.match(/(?:go to|open|navigate to)\s+(dashboard|agents|subscribers|payments|analytics|channels|team|billing|marketplace|settings)/);
+  if (navMatch) {
+    const page = navMatch[1];
+    addToolEvent("navigateTo", { page }, { ok: true });
+    return {
+      reply: `Navigating context to ${page}. You can continue by asking for focused insights on that page.`,
+      toolEvents,
+    };
+  }
+
+  const phoneMatch = userMessage.match(/\+?[0-9]{9,15}/);
+  if (lower.includes("subscriber") && phoneMatch) {
+    const phone = phoneMatch[0];
+    const row = await env.PLATFORM_DB.prepare(
+      `SELECT id, name, phone, status, plan_tier
+       FROM subscribers
+       WHERE tenant_id = ? AND domain_id = ? AND phone = ?
+       LIMIT 1`,
+    )
+      .bind(tenantId, domainId, phone)
+      .first<{ id: string; name: string | null; phone: string; status: string; plan_tier: string }>();
+
+    addToolEvent("searchSubscribers", { query: phone }, {
+      found: Boolean(row),
+      subscriber: row ?? null,
+    });
+
+    return {
+      reply: row
+        ? `I found subscriber ${row.name ?? row.id} (${row.phone}), status ${row.status}, plan ${row.plan_tier}.`
+        : "I could not find a subscriber with that phone number in this tenant/domain.",
+      toolEvents,
+    };
+  }
+
   try {
     const doKey = `${tenantId}:${domainId}:${subscriberId}`;
     const doId = env.DOMAIN_ORCHESTRATOR.idFromName(doKey);
@@ -194,22 +378,34 @@ async function generateAgentResponse(
         domainId,
         errorText,
       });
-      return "I ran into an issue while contacting the orchestrator. Please try again in a moment.";
+      return {
+        reply: "I ran into an issue while contacting the orchestrator. Please try again in a moment.",
+        toolEvents,
+      };
     }
 
     const result = (await res.json()) as { ok?: boolean; reply?: string };
     if (result.ok && result.reply) {
-      return result.reply;
+      return {
+        reply: result.reply,
+        toolEvents,
+      };
     }
 
-    return "I could not generate a response right now. Please try again.";
+    return {
+      reply: "I could not generate a response right now. Please try again.",
+      toolEvents,
+    };
   } catch (err) {
     log("error", "Orchestrator admin-chat call failed", {
       error: err instanceof Error ? err.message : String(err),
       tenantId,
       domainId,
     });
-    return "I am currently experiencing connectivity issues. Please try again shortly.";
+    return {
+      reply: "I am currently experiencing connectivity issues. Please try again shortly.",
+      toolEvents,
+    };
   }
 }
 
