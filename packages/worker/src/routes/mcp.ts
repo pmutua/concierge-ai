@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Env } from "../shared/types/index";
 import { PaymentOrchestrator } from "../langopay/payment-orchestrator";
-import { errorResponse } from "../shared/utils/index";
+import { errorResponse, log } from "../shared/utils/index";
 
 const mcp = new Hono<{ Bindings: Env }>();
 
@@ -35,19 +35,29 @@ mcp.post("/", async (c) => {
       return errorResponse("Missing required MCP payment fields", 400);
     }
 
-    const orchestrator = new PaymentOrchestrator(c.env);
-    const result = await orchestrator.initiateStkPush({
-      tenantId,
-      subscriberId,
-      domainId,
-      amount,
-      currency: String(args.currency ?? "KES"),
-      description,
-      phone,
-      workflowId,
-    });
+    try {
+      const orchestrator = new PaymentOrchestrator(c.env);
+      const result = await orchestrator.initiateStkPush({
+        tenantId,
+        subscriberId,
+        domainId,
+        amount,
+        currency: String(args.currency ?? "KES"),
+        description,
+        phone,
+        workflowId,
+      });
 
-    return c.json({ ok: result.ok, status: result.status, intentId: result.intentId, transactionId: result.transactionId, error: result.error });
+      return c.json({ ok: result.ok, status: result.status, intentId: result.intentId, transactionId: result.transactionId, error: result.error });
+    } catch (err) {
+      log("error", "MCP payment execution failed", {
+        tenantId,
+        subscriberId,
+        domainId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return c.json({ ok: false, status: "failed", error: "Payment execution failed" }, 500);
+    }
   }
 
   if (tool === "check_transaction") {

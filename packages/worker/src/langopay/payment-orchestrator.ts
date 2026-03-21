@@ -26,12 +26,30 @@ export interface PaymentOrchestratorResult {
 export class PaymentOrchestrator {
   private env: Env;
   private daraja = new DarajaClient();
+  private static readonly MAX_STK_QUERY_ATTEMPTS = 5;
 
   constructor(env: Env) {
     this.env = env;
   }
 
   async initiateStkPush(req: PaymentOrchestratorRequest): Promise<PaymentOrchestratorResult> {
+    const subscriber = await this.env.PLATFORM_DB.prepare(
+      `SELECT id
+       FROM subscribers
+       WHERE id = ? AND tenant_id = ? AND domain_id = ?
+       LIMIT 1`,
+    )
+      .bind(req.subscriberId, req.tenantId, req.domainId)
+      .first<{ id: string }>();
+
+    if (!subscriber) {
+      return {
+        ok: false,
+        status: "failed",
+        error: "Subscriber not found for tenant/domain",
+      };
+    }
+
     const idempotencyKey = await this.computeIdempotencyKey(req);
     const existing = await this.findExistingIntent(req.tenantId, idempotencyKey);
     if (existing) {
@@ -141,6 +159,64 @@ export class PaymentOrchestrator {
       intentId,
       transactionId: darajaResult.transactionId,
     };
+  }
+
+  async queryStkStatus(
+    intentId: string,
+    tenantId: string,
+    checkoutRequestId: string,
+    attempt: number,
+  ): Promise<void> {
+    const transaction = await this.env.PLATFORM_DB.prepare(
+      `SELECT id, status
+       FROM payment_transactions
+       WHERE intent_id = ? AND tenant_id = ? AND provider_txn_id = ?
+       LIMIT 1`,
+    )
+      .bind(intentId, tenantId, checkoutRequestId)
+      .first<{ id: string; status: string }>();
+
+    if (!transaction) {
+      await this.recordEvent(intentId, tenantId, "stk_query_missing_transaction", "failed", {
+        checkoutRequestId,
+        attempt,
+      });
+      return;
+    }
+
+    if (transaction.status === "completed" || transaction.status === "failed") {
+      return;
+    }
+
+    if (attempt >= PaymentOrchestrator.MAX_STK_QUERY_ATTEMPTS) {
+      await this.env.PLATFORM_DB.prepare(
+        "UPDATE payment_transactions SET status = 'failed', updated_at = datetime('now') WHERE id = ?",
+      )
+        .bind(transaction.id)
+        .run();
+
+      await this.updateIntentStatus(intentId, "failed");
+      await this.recordEvent(intentId, tenantId, "stk_query_timeout", "failed", {
+        checkoutRequestId,
+        attempt,
+      });
+      return;
+    }
+
+    await this.recordEvent(intentId, tenantId, "stk_query_retry_scheduled", "pending", {
+      checkoutRequestId,
+      attempt,
+      nextAttempt: attempt + 1,
+    });
+
+    void this.env.WEBHOOK_QUEUE.send({
+      type: "stk_query_fallback",
+      intentId,
+      tenantId,
+      checkoutRequestId,
+      attempt: attempt + 1,
+      scheduledAt: Date.now(),
+    }).catch(() => {});
   }
 
   private async findExistingIntent(tenantId: string, idempotencyKey: string) {

@@ -6,10 +6,17 @@ import { Hono } from "hono";
 import type { Env } from "../shared/types/index";
 import { log } from "../shared/utils/index";
 import { LANGOPAY_AGENT_CARD } from "../langopay/a2a-client";
+import { PaymentOrchestrator } from "../langopay/payment-orchestrator";
+import {
+  a2aBearerAuth,
+  checkOperationScope,
+  emitMcpScopeDenied,
+  type A2AJwtClaims,
+} from "../ingress/middleware/a2a-auth";
 
 const a2a = new Hono<{ Bindings: Env }>();
 
-// Agent card discovery
+// Agent card discovery (public — no auth required)
 a2a.get("/.well-known/agent.json", (c) => {
   return c.json({
     ...LANGOPAY_AGENT_CARD,
@@ -18,20 +25,110 @@ a2a.get("/.well-known/agent.json", (c) => {
 });
 
 // A2A task handler (inbound A2A requests FROM other agents)
-a2a.post("/a2a", async (c) => {
+a2a.post("/a2a", a2aBearerAuth, async (c) => {
+  const claims = c.get("a2aClaims" as never) as A2AJwtClaims;
   const body = await c.req.json();
-  log("info", "A2A task received", { method: body.method, id: body.id });
+  log("info", "A2A task received", { method: body.method, id: body.id, tenantId: claims.tenant_id });
 
+  // Extract skill from A2A message metadata or text
+  const params = body.params as Record<string, unknown> | undefined;
+  const metadata = params?.metadata as Record<string, unknown> | undefined;
+  let skill = String(metadata?.skill ?? "");
+
+  // Fallback: try to parse skill from message text
+  if (!skill) {
+    const message = params?.message as { parts?: Array<{ text?: string }> } | undefined;
+    const textPart = message?.parts?.[0]?.text;
+    if (textPart) {
+      try {
+        const parsed = JSON.parse(textPart) as Record<string, unknown>;
+        skill = String(parsed.action ?? parsed.skill ?? "stk-push");
+      } catch {
+        skill = "stk-push";
+      }
+    }
+  }
+
+  // Scope enforcement
+  const scopeCheck = checkOperationScope(claims, skill);
+  if (!scopeCheck.allowed) {
+    await emitMcpScopeDenied(c, "scope_denied", scopeCheck.requiredScope, scopeCheck.grantedScopes);
+    return c.json(
+      {
+        jsonrpc: "2.0",
+        id: body.id,
+        error: { code: -32600, message: `Scope '${scopeCheck.requiredScope}' required` },
+      },
+      403,
+    );
+  }
+
+  // Parse payment request from A2A message
+  const message = (params?.message as { parts?: Array<{ text?: string }> });
+  const textPart = message?.parts?.[0]?.text;
+  let paymentArgs: Record<string, unknown> = {};
+  if (textPart) {
+    try {
+      paymentArgs = JSON.parse(textPart) as Record<string, unknown>;
+    } catch {
+      // non-JSON text, leave empty
+    }
+  }
+
+  // Enforce tenant_id from JWT — never trust request body
+  const tenantId = claims.tenant_id;
+  const subscriberId = String(paymentArgs.subscriberId ?? "");
+  const domainId = String(paymentArgs.domainId ?? "");
+  const amount = Number(paymentArgs.amount ?? 0);
+  const phone = String(paymentArgs.phone ?? paymentArgs.subscriberPhone ?? "");
+  const description = String(paymentArgs.description ?? "A2A payment");
+  const workflowId = String(paymentArgs.workflowId ?? `a2a_${crypto.randomUUID().slice(0, 8)}`);
+
+  if (!subscriberId || !phone || !Number.isFinite(amount) || amount <= 0) {
+    return c.json(
+      {
+        jsonrpc: "2.0",
+        id: body.id,
+        error: { code: -32602, message: "Missing required payment parameters" },
+      },
+      400,
+    );
+  }
+
+  const orchestrator = new PaymentOrchestrator(c.env);
+  const result = await orchestrator.initiateStkPush({
+    tenantId,
+    subscriberId,
+    domainId,
+    amount,
+    currency: String(paymentArgs.currency ?? "KES"),
+    description,
+    phone,
+    workflowId,
+  });
+
+  const state = result.ok ? "completed" : "failed";
   return c.json({
     jsonrpc: "2.0",
     id: body.id,
     result: {
-      id: body.params?.id ?? body.id,
+      id: params?.id ?? body.id,
       status: {
-        state: "completed",
+        state,
         message: {
           role: "agent",
-          parts: [{ type: "text", text: "Acknowledged. Processing." }],
+          parts: [
+            {
+              type: "text",
+              text: JSON.stringify({
+                ok: result.ok,
+                status: result.status,
+                intentId: result.intentId,
+                transactionId: result.transactionId,
+                error: result.error,
+              }),
+            },
+          ],
         },
       },
     },
