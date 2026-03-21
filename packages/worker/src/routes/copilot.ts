@@ -218,7 +218,7 @@ async function handleRun(c: Context<{ Bindings: Env }>) {
 // AI Response Generation (via Workers AI)
 // ---------------------------------------------------------------------------
 
-async function executeCopilotRun(
+export async function executeCopilotRun(
   env: Env,
   tenantId: string,
   domainId: string,
@@ -559,7 +559,7 @@ async function executeCopilotRun(
   }
 }
 
-function parseApprovalReply(text: string): "approve" | "reject" | null {
+export function parseApprovalReply(text: string): "approve" | "reject" | null {
   if (/\b(approve|confirm|yes|proceed)\b/.test(text)) {
     return "approve";
   }
