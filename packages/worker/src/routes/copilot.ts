@@ -79,6 +79,33 @@ interface PendingApproval {
   createdAt: number;
 }
 
+interface PaymentExecutionResult {
+  ok: boolean;
+  status: string;
+  intentId?: string;
+  transactionId?: string;
+  error?: string;
+}
+
+interface PaymentExecutionRequest {
+  tenantId: string;
+  subscriberId: string;
+  domainId: string;
+  amount: number;
+  currency: string;
+  description: string;
+  phone: string;
+  workflowId: string;
+}
+
+type PaymentExecutor = (request: PaymentExecutionRequest) => Promise<PaymentExecutionResult>;
+type CopilotEventEmitter = (eventType: string, payload: Record<string, unknown>) => Promise<void>;
+
+interface ExecuteCopilotDeps {
+  initiatePayment?: PaymentExecutor;
+  emitEvent?: CopilotEventEmitter;
+}
+
 async function handleRun(c: Context<{ Bindings: Env }>) {
   const body = await c.req.json();
   const {
@@ -226,10 +253,13 @@ export async function executeCopilotRun(
   threadId: string,
   userMessage: string,
   _conversationHistory: Array<{ role: string; content: string }>,
+  deps: ExecuteCopilotDeps = {},
 ): Promise<CopilotExecutionResult> {
   const lower = userMessage.toLowerCase();
   const toolEvents: CopilotToolEvent[] = [];
   const pendingApprovalKey = `copilot:approval:${tenantId}:${threadId}`;
+  const initiatePayment = deps.initiatePayment ?? buildPaymentExecutor(env);
+  const emitEvent = deps.emitEvent ?? ((eventType, payload) => emitCopilotEvent(env, eventType, payload));
 
   const addToolEvent = (
     name: string,
@@ -256,6 +286,13 @@ export async function executeCopilotRun(
     await env.SESSION_KV.delete(pendingApprovalKey);
 
     if (approvalReply === "reject") {
+      await emitEvent("copilot:payment_rejected", {
+        tenantId,
+        domainId,
+        subscriberId: pending.subscriberId,
+        amount: pending.amount,
+      });
+
       addToolEvent("initiate_payment", {
         subscriberId: pending.subscriberId,
         phone: pending.phone,
@@ -272,8 +309,14 @@ export async function executeCopilotRun(
       };
     }
 
-    const orchestrator = new PaymentOrchestrator(env);
-    const result = await orchestrator.initiateStkPush({
+    await emitEvent("copilot:payment_approved", {
+      tenantId,
+      domainId,
+      subscriberId: pending.subscriberId,
+      amount: pending.amount,
+    });
+
+    const result = await initiatePayment({
       tenantId: pending.tenantId,
       subscriberId: pending.subscriberId,
       domainId: pending.domainId,
@@ -282,6 +325,17 @@ export async function executeCopilotRun(
       description: pending.description,
       phone: pending.phone,
       workflowId: `copilot_${crypto.randomUUID().slice(0, 8)}`,
+    });
+
+    await emitEvent(result.ok ? "copilot:payment_initiated" : "copilot:payment_failed", {
+      tenantId,
+      domainId,
+      subscriberId: pending.subscriberId,
+      amount: pending.amount,
+      status: result.status,
+      intentId: result.intentId,
+      transactionId: result.transactionId,
+      error: result.error,
     });
 
     addToolEvent("initiate_payment", {
@@ -339,6 +393,14 @@ export async function executeCopilotRun(
       expirationTtl: 15 * 60,
     });
 
+    await emitEvent("copilot:approval_requested", {
+      tenantId,
+      domainId,
+      subscriberId: row.id,
+      amount,
+      threadId,
+    });
+
     const interrupt: CopilotInterrupt = {
       type: "payment_approval",
       title: "Payment Approval Required",
@@ -369,8 +431,7 @@ export async function executeCopilotRun(
       .first<{ id: string; phone: string }>();
 
     if (subscriber) {
-      const orchestrator = new PaymentOrchestrator(env);
-      const result = await orchestrator.initiateStkPush({
+      const result = await initiatePayment({
         tenantId,
         subscriberId: subscriber.id,
         domainId,
@@ -379,6 +440,17 @@ export async function executeCopilotRun(
         description: "Copilot-initiated payment",
         phone: subscriber.phone,
         workflowId: `copilot_${crypto.randomUUID().slice(0, 8)}`,
+      });
+
+      await emitEvent(result.ok ? "copilot:payment_initiated" : "copilot:payment_failed", {
+        tenantId,
+        domainId,
+        subscriberId: subscriber.id,
+        amount,
+        status: result.status,
+        intentId: result.intentId,
+        transactionId: result.transactionId,
+        error: result.error,
       });
 
       addToolEvent("initiate_payment", {
@@ -471,6 +543,11 @@ export async function executeCopilotRun(
   const navMatch = lower.match(/(?:go to|open|navigate to)\s+(dashboard|agents|subscribers|payments|analytics|channels|team|billing|marketplace|settings)/);
   if (navMatch) {
     const page = navMatch[1];
+    await emitEvent("copilot:navigate", {
+      tenantId,
+      domainId,
+      page,
+    });
     addToolEvent("navigateTo", { page }, { ok: true });
     return {
       reply: `Navigating context to ${page}. You can continue by asking for focused insights on that page.`,
@@ -567,6 +644,35 @@ export function parseApprovalReply(text: string): "approve" | "reject" | null {
     return "reject";
   }
   return null;
+}
+
+function buildPaymentExecutor(env: Env): PaymentExecutor {
+  const orchestrator = new PaymentOrchestrator(env);
+  return (request) => orchestrator.initiateStkPush(request);
+}
+
+async function emitCopilotEvent(
+  env: Env,
+  eventType: string,
+  payload: Record<string, unknown>,
+): Promise<void> {
+  const queue = (env as unknown as { WEBHOOK_QUEUE?: { send: (value: unknown) => Promise<void> } }).WEBHOOK_QUEUE;
+  if (!queue) {
+    return;
+  }
+
+  try {
+    await queue.send({
+      type: eventType,
+      timestamp: Date.now(),
+      ...payload,
+    });
+  } catch (err) {
+    log("warn", "Failed to emit copilot event", {
+      eventType,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------

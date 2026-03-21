@@ -125,4 +125,73 @@ describe("executeCopilotRun", () => {
       status: "rejected",
     });
   });
+
+  it("executes approved pending payment via injected executor", async () => {
+    const pending = JSON.stringify({
+      tenantId: "ten_1",
+      domainId: "real-estate",
+      subscriberId: "sub_123",
+      phone: "+254700000001",
+      amount: 20000,
+      currency: "KES",
+      description: "Copilot-initiated payment",
+      createdAt: Date.now(),
+    });
+
+    const { env, kvStore } = createEnv({ pendingApproval: pending });
+    const initiatePayment = vi.fn(async () => ({
+      ok: true,
+      status: "initiated",
+      intentId: "pi_123",
+      transactionId: "pt_123",
+    }));
+    const emitEvent = vi.fn(async () => undefined);
+
+    const result = await executeCopilotRun(
+      env,
+      "ten_1",
+      "real-estate",
+      "admin",
+      "thread_approve",
+      "approve this payment",
+      [],
+      { initiatePayment, emitEvent },
+    );
+
+    expect(kvStore.delete).toHaveBeenCalledTimes(1);
+    expect(initiatePayment).toHaveBeenCalledTimes(1);
+    expect(emitEvent).toHaveBeenCalledWith(
+      "copilot:payment_approved",
+      expect.objectContaining({ amount: 20000 }),
+    );
+    expect(result.reply.toLowerCase()).toContain("initiated");
+    expect(result.toolEvents[0].name).toBe("initiate_payment");
+    expect(result.toolEvents[0].result).toMatchObject({
+      ok: true,
+      status: "initiated",
+      intentId: "pi_123",
+    });
+  });
+
+  it("emits navigate event for navigation intents", async () => {
+    const { env } = createEnv();
+    const emitEvent = vi.fn(async () => undefined);
+
+    const result = await executeCopilotRun(
+      env,
+      "ten_1",
+      "real-estate",
+      "admin",
+      "thread_nav",
+      "go to dashboard",
+      [],
+      { emitEvent },
+    );
+
+    expect(result.toolEvents[0].name).toBe("navigateTo");
+    expect(emitEvent).toHaveBeenCalledWith(
+      "copilot:navigate",
+      expect.objectContaining({ page: "dashboard" }),
+    );
+  });
 });
