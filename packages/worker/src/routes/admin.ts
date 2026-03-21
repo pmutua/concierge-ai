@@ -414,6 +414,18 @@ admin.get("/tenants/:tenantId/analytics", async (c) => {
     .bind(tenantId, `-${days} days`)
     .all();
 
+  const copilotExecutionTrendRows = await c.env.PLATFORM_DB.prepare(
+    `SELECT substr(created_at, 1, 10) as day, COUNT(*) as value
+     FROM audit_log
+     WHERE tenant_id = ?
+       AND created_at >= date('now', ?)
+       AND action IN ('copilot:payment_initiated', 'copilot:bulk_payroll_initiated')
+     GROUP BY substr(created_at, 1, 10)
+     ORDER BY day ASC`,
+  )
+    .bind(tenantId, `-${days} days`)
+    .all();
+
   const copilotStats = await c.env.PLATFORM_DB.prepare(
     `SELECT
       SUM(CASE WHEN action = 'copilot:approval_requested' THEN 1 ELSE 0 END) as approvals_requested,
@@ -443,6 +455,11 @@ admin.get("/tenants/:tenantId/analytics", async (c) => {
   }));
 
   const conversationTrend = conversationTrendRows.results.map((row) => ({
+    label: row.day,
+    value: Number(row.value ?? 0),
+  }));
+
+  const copilotExecutionTrend = copilotExecutionTrendRows.results.map((row) => ({
     label: row.day,
     value: Number(row.value ?? 0),
   }));
@@ -480,6 +497,7 @@ admin.get("/tenants/:tenantId/analytics", async (c) => {
     },
     paymentTrend,
     conversationTrend,
+    copilotExecutionTrend,
   });
 });
 

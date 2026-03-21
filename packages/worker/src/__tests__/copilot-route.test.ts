@@ -11,9 +11,18 @@ function createEnv(overrides?: {
   pendingApproval?: string | null;
   subscriberLookupRow?: Record<string, unknown> | null;
   subscriberLookupRows?: Record<string, unknown>[];
+  kvGetImpl?: (key: string) => Promise<string | null>;
 }) {
   const kvStore = {
-    get: vi.fn(async () => overrides?.pendingApproval ?? null),
+    get: vi.fn(async (key: string) => {
+      if (overrides?.kvGetImpl) {
+        return overrides.kvGetImpl(key);
+      }
+      if (key.includes("copilot:approval:") && !key.includes(":processed") && !key.includes(":cooldown")) {
+        return overrides?.pendingApproval ?? null;
+      }
+      return null;
+    }),
     put: vi.fn(async () => undefined),
     delete: vi.fn(async () => undefined),
   };
@@ -366,13 +375,13 @@ describe("executeCopilotRun", () => {
   });
 
   it("returns idempotent message when approval follow-up is replayed", async () => {
-    const { env } = createEnv({ pendingApproval: null });
-    const kvGet = env.SESSION_KV.get as unknown as ReturnType<typeof vi.fn>;
-    kvGet.mockImplementation(async (key: string) => {
-      if (key.includes("copilot:approval:processed")) {
-        return JSON.stringify({ processedAt: Date.now(), decision: "approve" });
-      }
-      return null;
+    const { env } = createEnv({
+      kvGetImpl: async (key: string) => {
+        if (key.includes("copilot:approval:processed")) {
+          return JSON.stringify({ processedAt: Date.now(), decision: "approve" });
+        }
+        return null;
+      },
     });
 
     const result = await executeCopilotRun(
@@ -386,6 +395,49 @@ describe("executeCopilotRun", () => {
     );
 
     expect(result.reply.toLowerCase()).toContain("already processed");
+    expect(result.toolEvents).toHaveLength(0);
+  });
+
+  it("returns cooldown message when approval command is spammed", async () => {
+    const { env } = createEnv({
+      kvGetImpl: async (key: string) => {
+        if (key.includes("copilot:approval:cooldown")) {
+          return "1";
+        }
+        return null;
+      },
+    });
+
+    const result = await executeCopilotRun(
+      env,
+      "ten_1",
+      "real-estate",
+      "admin",
+      "thread_cooldown",
+      "approve",
+      [],
+    );
+
+    expect(result.reply.toLowerCase()).toContain("already being processed");
+    expect(result.toolEvents).toHaveLength(0);
+  });
+
+  it("returns no-pending message when approval is sent without pending state", async () => {
+    const { env } = createEnv({
+      kvGetImpl: async () => null,
+    });
+
+    const result = await executeCopilotRun(
+      env,
+      "ten_1",
+      "real-estate",
+      "admin",
+      "thread_none",
+      "approve",
+      [],
+    );
+
+    expect(result.reply.toLowerCase()).toContain("no pending approval");
     expect(result.toolEvents).toHaveLength(0);
   });
 

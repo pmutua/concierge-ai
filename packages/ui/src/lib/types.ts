@@ -238,4 +238,5 @@ export interface DomainAnalytics {
   };
   paymentTrend: ChartDataPoint[];
   conversationTrend: ChartDataPoint[];
+  copilotExecutionTrend?: ChartDataPoint[];
 }

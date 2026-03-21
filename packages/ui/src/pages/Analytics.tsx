@@ -139,6 +139,33 @@ export default function Analytics() {
             </Card>
           </div>
 
+          {analytics.copilotExecutionTrend && analytics.copilotExecutionTrend.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Copilot Execution Trend</CardTitle>
+                <CardDescription>Daily successful Copilot-initiated executions</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={260}>
+                  <AreaChart data={analytics.copilotExecutionTrend}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="var(--color-muted-foreground)" />
+                    <YAxis tick={{ fontSize: 11 }} stroke="var(--color-muted-foreground)" />
+                    <Tooltip />
+                    <Area
+                      type="monotone"
+                      dataKey="value"
+                      stroke="var(--color-primary)"
+                      fill="var(--color-primary)"
+                      fillOpacity={0.12}
+                      strokeWidth={2}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Domain-specific metrics */}
           {Object.keys(analytics.domainSpecific).length > 0 && (
             <Card>

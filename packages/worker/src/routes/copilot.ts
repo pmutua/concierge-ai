@@ -267,6 +267,19 @@ export async function executeCopilotRun(
   const pendingRaw = await env.SESSION_KV.get(pendingApprovalKey);
   const pending = pendingRaw ? (JSON.parse(pendingRaw) as PendingApproval) : null;
   const processedApprovalKey = `copilot:approval:processed:${tenantId}:${threadId}`;
+  const approvalCooldownKey = `copilot:approval:cooldown:${tenantId}:${threadId}`;
+
+  if (approvalReply) {
+    const cooldown = await env.SESSION_KV.get(approvalCooldownKey);
+    if (cooldown) {
+      return {
+        reply: "An approval command is already being processed for this thread. Please wait a few seconds.",
+        toolEvents,
+      };
+    }
+
+    await env.SESSION_KV.put(approvalCooldownKey, "1", { expirationTtl: 5 });
+  }
 
   if (approvalReply && !pending) {
     const processed = await env.SESSION_KV.get(processedApprovalKey);
@@ -276,6 +289,11 @@ export async function executeCopilotRun(
         toolEvents,
       };
     }
+
+    return {
+      reply: "There is no pending approval for this thread right now.",
+      toolEvents,
+    };
   }
 
   if (approvalReply && pending) {
