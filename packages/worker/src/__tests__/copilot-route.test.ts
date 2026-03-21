@@ -1,10 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
-import { executeCopilotRun, parseApprovalReply } from "../routes/copilot";
+import {
+  buildAgUiExecutionEvents,
+  executeCopilotRun,
+  parseApprovalReply,
+} from "../routes/copilot";
 import type { Env } from "../shared/types";
 
 function createEnv(overrides?: {
   pendingApproval?: string | null;
   subscriberLookupRow?: Record<string, unknown> | null;
+  subscriberLookupRows?: Record<string, unknown>[];
 }) {
   const kvStore = {
     get: vi.fn(async () => overrides?.pendingApproval ?? null),
@@ -25,6 +30,23 @@ function createEnv(overrides?: {
       })),
     })),
   };
+
+  db.prepare = vi.fn((sql: string) => ({
+    bind: vi.fn(() => ({
+      first: vi.fn(async () => {
+        if (sql.includes("FROM subscribers")) {
+          return overrides?.subscriberLookupRow ?? null;
+        }
+        return null;
+      }),
+      all: vi.fn(async () => {
+        if (sql.includes("FROM subscribers") && overrides?.subscriberLookupRows) {
+          return { results: overrides.subscriberLookupRows };
+        }
+        return { results: [] };
+      }),
+    })),
+  }));
 
   const env = {
     SESSION_KV: kvStore,
@@ -193,5 +215,92 @@ describe("executeCopilotRun", () => {
       "copilot:navigate",
       expect.objectContaining({ page: "dashboard" }),
     );
+  });
+
+  it("creates bulk payroll interrupt and executes it after approval", async () => {
+    const { env, kvStore } = createEnv({
+      subscriberLookupRows: [
+        { id: "sub_1", phone: "+254700000001" },
+        { id: "sub_2", phone: "+254700000002" },
+      ],
+    });
+
+    const emitEvent = vi.fn(async () => undefined);
+    const initiatePayment = vi.fn(async () => ({
+      ok: true,
+      status: "initiated",
+      intentId: "pi_bulk",
+      transactionId: "pt_bulk",
+    }));
+
+    const initial = await executeCopilotRun(
+      env,
+      "ten_1",
+      "real-estate",
+      "admin",
+      "thread_bulk",
+      "bulk payroll KES 15000 to +254700000001 and +254700000002",
+      [],
+      { emitEvent, initiatePayment },
+    );
+
+    expect(initial.interrupt?.type).toBe("bulk_operation");
+    expect(kvStore.put).toHaveBeenCalledTimes(1);
+
+    const putCalls = kvStore.put.mock.calls as unknown[][];
+    const storedCandidate = putCalls[0]?.[1];
+    const stored = typeof storedCandidate === "string" ? storedCandidate : "{}";
+    const { env: envApprove } = createEnv({ pendingApproval: stored });
+
+    const approved = await executeCopilotRun(
+      envApprove,
+      "ten_1",
+      "real-estate",
+      "admin",
+      "thread_bulk",
+      "approve",
+      [],
+      { emitEvent, initiatePayment },
+    );
+
+    expect(initiatePayment).toHaveBeenCalledTimes(2);
+    expect(approved.reply.toLowerCase()).toContain("bulk payroll processed");
+    expect(approved.toolEvents[0].name).toBe("bulk_payroll");
+  });
+
+  it("builds AG-UI tool and interrupt events with expected shape", () => {
+    const events = buildAgUiExecutionEvents({
+      reply: "ok",
+      toolEvents: [
+        {
+          id: "tool_1",
+          name: "navigateTo",
+          args: { page: "payments" },
+          result: { ok: true },
+        },
+      ],
+      interrupt: {
+        type: "payment_approval",
+        title: "Approval",
+        description: "Approve",
+        amount: 20000,
+        risk: "high",
+      },
+    });
+
+    expect(events).toHaveLength(3);
+    expect(events[0]).toMatchObject({
+      type: "TOOL_CALL_START",
+      toolCallId: "tool_1",
+      toolCallName: "navigateTo",
+    });
+    expect(events[1]).toMatchObject({
+      type: "TOOL_CALL_END",
+      toolCallName: "navigateTo",
+    });
+    expect(events[2]).toMatchObject({
+      type: "INTERRUPT",
+      value: { type: "payment_approval" },
+    });
   });
 });

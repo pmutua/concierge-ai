@@ -69,6 +69,7 @@ interface CopilotExecutionResult {
 }
 
 interface PendingApproval {
+  mode?: "single" | "bulk";
   tenantId: string;
   domainId: string;
   subscriberId: string;
@@ -77,6 +78,7 @@ interface PendingApproval {
   currency: string;
   description: string;
   createdAt: number;
+  recipients?: Array<{ subscriberId: string; phone: string }>;
 }
 
 interface PaymentExecutionResult {
@@ -104,6 +106,11 @@ type CopilotEventEmitter = (eventType: string, payload: Record<string, unknown>)
 interface ExecuteCopilotDeps {
   initiatePayment?: PaymentExecutor;
   emitEvent?: CopilotEventEmitter;
+}
+
+interface AgUiEvent {
+  type: string;
+  [key: string]: unknown;
 }
 
 async function handleRun(c: Context<{ Bindings: Env }>) {
@@ -174,25 +181,11 @@ async function handleRun(c: Context<{ Bindings: Env }>) {
           messages,
         );
 
-        for (const tool of execution.toolEvents) {
-          await sendEvent("TOOL_CALL_START", {
-            toolCallId: tool.id,
-            toolCallName: tool.name,
-            toolCallArgs: tool.args,
-          });
+        const agUiEvents = buildAgUiExecutionEvents(execution);
 
-          await sendEvent("TOOL_CALL_END", {
-            toolCallId: tool.id,
-            toolCallName: tool.name,
-            toolCallArgs: tool.args,
-            toolCallResult: tool.result,
-          });
-        }
-
-        if (execution.interrupt) {
-          await sendEvent("INTERRUPT", {
-            value: execution.interrupt,
-          });
+        for (const event of agUiEvents) {
+          const { type, ...payload } = event;
+          await sendEvent(type, payload);
         }
 
         // 4. Stream the text response
@@ -278,6 +271,7 @@ export async function executeCopilotRun(
   const amountMatch = lower.match(/(?:kes|ksh|sh)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/);
   const amount = amountMatch ? Number(amountMatch[1].replace(/,/g, "")) : null;
   const asksToSendMoney = /send|pay|bulk payroll|payout/.test(lower);
+  const isBulkPayroll = /bulk payroll|bulk pay|payroll/.test(lower);
   const approvalReply = parseApprovalReply(lower);
   const pendingRaw = await env.SESSION_KV.get(pendingApprovalKey);
   const pending = pendingRaw ? (JSON.parse(pendingRaw) as PendingApproval) : null;
@@ -315,6 +309,52 @@ export async function executeCopilotRun(
       subscriberId: pending.subscriberId,
       amount: pending.amount,
     });
+
+    if (pending.mode === "bulk" && pending.recipients && pending.recipients.length > 0) {
+      const results: Array<PaymentExecutionResult & { subscriberId: string; phone: string }> = [];
+      for (const [index, recipient] of pending.recipients.entries()) {
+        const result = await initiatePayment({
+          tenantId: pending.tenantId,
+          subscriberId: recipient.subscriberId,
+          domainId: pending.domainId,
+          amount: pending.amount,
+          currency: pending.currency,
+          description: `${pending.description} #${index + 1}`,
+          phone: recipient.phone,
+          workflowId: `copilot_bulk_${crypto.randomUUID().slice(0, 8)}_${index + 1}`,
+        });
+        results.push({
+          ...result,
+          subscriberId: recipient.subscriberId,
+          phone: recipient.phone,
+        });
+      }
+
+      const successCount = results.filter((r) => r.ok).length;
+      await emitEvent(successCount === results.length ? "copilot:bulk_payroll_initiated" : "copilot:bulk_payroll_partial", {
+        tenantId,
+        domainId,
+        amountPerRecipient: pending.amount,
+        recipients: pending.recipients.length,
+        successful: successCount,
+      });
+
+      addToolEvent("bulk_payroll", {
+        recipients: pending.recipients.length,
+        amount: pending.amount,
+        currency: pending.currency,
+      }, {
+        ok: successCount === results.length,
+        status: successCount === results.length ? "completed" : "partial",
+        successful: successCount,
+        failed: results.length - successCount,
+      });
+
+      return {
+        reply: `Bulk payroll processed for ${pending.recipients.length} recipients: ${successCount} succeeded, ${results.length - successCount} failed.`,
+        toolEvents,
+      };
+    }
 
     const result = await initiatePayment({
       tenantId: pending.tenantId,
@@ -359,7 +399,69 @@ export async function executeCopilotRun(
     };
   }
 
-  const phoneMatch = userMessage.match(/\+?[0-9]{9,15}/);
+  const phoneMatches = userMessage.match(/\+?[0-9]{9,15}/g) ?? [];
+  const phoneMatch = phoneMatches[0] ?? null;
+
+  if (isBulkPayroll && amount && phoneMatches.length >= 2) {
+    const lookup = await env.PLATFORM_DB.prepare(
+      `SELECT id, phone
+       FROM subscribers
+       WHERE tenant_id = ? AND domain_id = ? AND phone IN (${phoneMatches.map(() => "?").join(",")})`,
+    )
+      .bind(tenantId, domainId, ...phoneMatches)
+      .all();
+
+    const recipients = lookup.results.map((row) => ({
+      subscriberId: String(row.id),
+      phone: String(row.phone),
+    }));
+
+    if (recipients.length < 2) {
+      return {
+        reply: "I need at least two known subscriber phone numbers in this tenant for bulk payroll.",
+        toolEvents,
+      };
+    }
+
+    const pendingApproval: PendingApproval = {
+      mode: "bulk",
+      tenantId,
+      domainId,
+      subscriberId: "bulk",
+      phone: "bulk",
+      amount,
+      currency: "KES",
+      description: "Copilot bulk payroll",
+      createdAt: Date.now(),
+      recipients,
+    };
+
+    await env.SESSION_KV.put(pendingApprovalKey, JSON.stringify(pendingApproval), {
+      expirationTtl: 15 * 60,
+    });
+
+    await emitEvent("copilot:approval_requested", {
+      tenantId,
+      domainId,
+      amount,
+      threadId,
+      recipients: recipients.length,
+      mode: "bulk",
+    });
+
+    return {
+      reply: `I prepared bulk payroll for ${recipients.length} recipients at KES ${amount.toLocaleString()} each. Please approve or reject in the interrupt card.`,
+      toolEvents,
+      interrupt: {
+        type: "bulk_operation",
+        title: "Bulk Payroll Approval Required",
+        description: "Approve to initiate payroll payouts for all listed recipients.",
+        amount,
+        subscriberCount: recipients.length,
+        risk: amount >= 50000 ? "high" : "medium",
+      },
+    };
+  }
 
   if (asksToSendMoney && amount && amount >= 10000 && phoneMatch) {
     const phone = phoneMatch[0];
@@ -634,6 +736,34 @@ export async function executeCopilotRun(
       toolEvents,
     };
   }
+}
+
+export function buildAgUiExecutionEvents(execution: CopilotExecutionResult): AgUiEvent[] {
+  const events: AgUiEvent[] = [];
+  for (const tool of execution.toolEvents) {
+    events.push({
+      type: "TOOL_CALL_START",
+      toolCallId: tool.id,
+      toolCallName: tool.name,
+      toolCallArgs: tool.args,
+    });
+    events.push({
+      type: "TOOL_CALL_END",
+      toolCallId: tool.id,
+      toolCallName: tool.name,
+      toolCallArgs: tool.args,
+      toolCallResult: tool.result,
+    });
+  }
+
+  if (execution.interrupt) {
+    events.push({
+      type: "INTERRUPT",
+      value: execution.interrupt,
+    });
+  }
+
+  return events;
 }
 
 export function parseApprovalReply(text: string): "approve" | "reject" | null {
