@@ -113,7 +113,8 @@
   "vars": {
     "ENVIRONMENT": "development",
     "LOG_LEVEL": "info",
-    "DARAJA_BASE_URL": "https://sandbox.safaricom.co.ke"
+    "DARAJA_BASE_URL": "https://sandbox.safaricom.co.ke",
+    "COPILOT_APPROVAL_COOLDOWN_SECONDS": "5"
   }
 
   /* ---------- Secrets (set via `wrangler secret put`) ---------- */

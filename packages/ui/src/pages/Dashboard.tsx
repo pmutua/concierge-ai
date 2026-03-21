@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   Users,
   CreditCard,
@@ -17,6 +17,7 @@ import { useTenantStore } from "@/stores/tenant";
 import { useAgentStore } from "@/stores/agents";
 import { useCopilotActions } from "@/hooks/use-copilot-actions";
 import { api } from "@/api/client";
+import type { DomainAnalytics } from "@/lib/types";
 
 /**
  * Dashboard — Agent-First hero screen (P1: Agent-First Screen-Second).
@@ -31,12 +32,17 @@ export default function Dashboard() {
   const activityStream = useAgentStore((s) => s.activityStream);
   const appendActivity = useAgentStore((s) => s.appendActivity);
   const { runMorningBrief, runAnalyzeCurrentPage } = useCopilotActions();
+  const [copilotMetrics, setCopilotMetrics] = useState<DomainAnalytics["copilot"] | null>(null);
 
   useEffect(() => {
     if (!tenant) return;
     api.getDashboardStats(tenant.id).then(setStats).catch(console.error);
     api.getAgentStatuses(tenant.id).then((r) => setAgents(r.agents)).catch(console.error);
     api.getActivityStream(tenant.id).then((r) => appendActivity(r.events)).catch(console.error);
+    api
+      .getAnalytics(tenant.id, tenant.domainId, "30d")
+      .then((data) => setCopilotMetrics(data.copilot ?? null))
+      .catch(console.error);
   }, [tenant, setStats, setAgents, appendActivity]);
 
   return (
@@ -121,6 +127,28 @@ export default function Dashboard() {
             />
           </CardContent>
         </Card>
+
+        {copilotMetrics && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Copilot Funnel (30d)</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Approvals</span>
+                <span className="font-medium">{copilotMetrics.approvalsGranted}/{copilotMetrics.approvalsRequested}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Approval Rate</span>
+                <span className="font-medium">{copilotMetrics.approvalRate}%</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Execution Conversion</span>
+                <span className="font-medium">{copilotMetrics.conversionRate}%</span>
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );

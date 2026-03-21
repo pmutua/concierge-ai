@@ -441,6 +441,28 @@ describe("executeCopilotRun", () => {
     expect(result.toolEvents).toHaveLength(0);
   });
 
+  it("uses configurable approval cooldown ttl from env", async () => {
+    const { env, kvStore } = createEnv({
+      kvGetImpl: async () => null,
+    });
+    (env as unknown as { COPILOT_APPROVAL_COOLDOWN_SECONDS?: string }).COPILOT_APPROVAL_COOLDOWN_SECONDS = "9";
+
+    await executeCopilotRun(
+      env,
+      "ten_1",
+      "real-estate",
+      "admin",
+      "thread_ttl",
+      "approve",
+      [],
+    );
+
+    const putCalls = kvStore.put.mock.calls as unknown[][];
+    const cooldownCall = putCalls.find((call) => String(call[0]).includes("copilot:approval:cooldown"));
+    expect(cooldownCall).toBeDefined();
+    expect(cooldownCall?.[2]).toMatchObject({ expirationTtl: 9 });
+  });
+
   it("uses full phone value for single payment lookups", async () => {
     const { env } = createEnv({
       subscriberLookupRow: { id: "sub_1", phone: "+254700000001" },

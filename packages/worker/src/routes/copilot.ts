@@ -241,6 +241,7 @@ export async function executeCopilotRun(
 ): Promise<CopilotExecutionResult> {
   const lower = userMessage.toLowerCase();
   const toolEvents: CopilotToolEvent[] = [];
+  const cooldownSeconds = parsePositiveInt(env.COPILOT_APPROVAL_COOLDOWN_SECONDS, 5);
   const pendingApprovalKey = `copilot:approval:${tenantId}:${threadId}`;
   const initiatePayment = deps.initiatePayment ?? buildPaymentExecutor(env);
   const emitEvent = deps.emitEvent ?? ((eventType, payload) => emitCopilotEvent(env, eventType, payload));
@@ -278,7 +279,7 @@ export async function executeCopilotRun(
       };
     }
 
-    await env.SESSION_KV.put(approvalCooldownKey, "1", { expirationTtl: 5 });
+    await env.SESSION_KV.put(approvalCooldownKey, "1", { expirationTtl: cooldownSeconds });
   }
 
   if (approvalReply && !pending) {
@@ -904,6 +905,14 @@ function extractMessageContent(content: unknown): string {
 
 function streamError(c: { json: (data: unknown, status: number) => Response }, message: string) {
   return c.json({ error: message }, 400);
+}
+
+function parsePositiveInt(value: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(value ?? "", 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return fallback;
+  }
+  return parsed;
 }
 
 export { copilot };

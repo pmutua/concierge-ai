@@ -29,6 +29,7 @@ export interface Env {
   ENVIRONMENT: string;
   LOG_LEVEL: string;
   DARAJA_BASE_URL: string;
+  COPILOT_APPROVAL_COOLDOWN_SECONDS?: string;
 
   // Secrets
   WHATSAPP_VERIFY_TOKEN: string;
