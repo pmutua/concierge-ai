@@ -32,6 +32,74 @@ export function useCopilotToolRenderers() {
   });
 
   useRenderTool({
+    name: "filterTransactions",
+    parameters: z.object({
+      status: z.string().optional(),
+    }),
+    render: ({ parameters, result, status }) => (
+      <PaymentToolCard
+        type={`filter: ${parameters?.status ?? "all"}`}
+        status={
+          status === "complete"
+            ? `Found ${(result as { count?: number } | undefined)?.count ?? 0} transactions`
+            : undefined
+        }
+      />
+    ),
+  });
+
+  useRenderTool({
+    name: "searchSubscribers",
+    parameters: z.object({
+      query: z.string().optional(),
+    }),
+    render: ({ parameters, result, status }) => (
+      <SubscriberToolCard
+        name={parameters?.query}
+        status={
+          status === "complete"
+            ? `Matches: ${(result as { count?: number } | undefined)?.count ?? Number((result as { found?: boolean } | undefined)?.found ?? 0)}`
+            : undefined
+      }
+      />
+    ),
+  });
+
+  useRenderTool({
+    name: "getAgentHealth",
+    parameters: z.object({}),
+    render: ({ result, status }) => (
+      <AgentTestResultCard
+        agentName="All Agents"
+        success={status === "complete"}
+        message={
+          status === "complete"
+            ? `Health check complete for ${((result as { agents?: unknown[] } | undefined)?.agents ?? []).length} agents`
+            : "Checking health..."
+        }
+      />
+    ),
+  });
+
+  useRenderTool({
+    name: "navigateTo",
+    parameters: z.object({
+      page: z.string().optional(),
+    }),
+    render: ({ parameters, status }) => (
+      <AgentTestResultCard
+        agentName="Navigation"
+        success={status === "complete"}
+        message={
+          status === "complete"
+            ? `Navigated to ${parameters?.page ?? "target page"}`
+            : "Navigating..."
+        }
+      />
+    ),
+  });
+
+  useRenderTool({
     name: "check_payment_status",
     parameters: z.object({
       mpesaRef: z.string().optional(),

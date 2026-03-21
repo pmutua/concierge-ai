@@ -15,6 +15,7 @@ import { Hono, type Context } from "hono";
 import type { Env } from "../shared/types/index";
 import { cfAccessAuth } from "../ingress/middleware/auth";
 import { log } from "../shared/utils/index";
+import { PaymentOrchestrator } from "../langopay/payment-orchestrator";
 
 const copilot = new Hono<{ Bindings: Env }>();
 
@@ -65,6 +66,17 @@ interface CopilotExecutionResult {
   reply: string;
   toolEvents: CopilotToolEvent[];
   interrupt?: CopilotInterrupt;
+}
+
+interface PendingApproval {
+  tenantId: string;
+  domainId: string;
+  subscriberId: string;
+  phone: string;
+  amount: number;
+  currency: string;
+  description: string;
+  createdAt: number;
 }
 
 async function handleRun(c: Context<{ Bindings: Env }>) {
@@ -130,6 +142,7 @@ async function handleRun(c: Context<{ Bindings: Env }>) {
           tenantId,
           domainId,
           subscriberId,
+          threadId,
           userText,
           messages,
         );
@@ -210,11 +223,13 @@ async function executeCopilotRun(
   tenantId: string,
   domainId: string,
   subscriberId: string,
+  threadId: string,
   userMessage: string,
   _conversationHistory: Array<{ role: string; content: string }>,
 ): Promise<CopilotExecutionResult> {
   const lower = userMessage.toLowerCase();
   const toolEvents: CopilotToolEvent[] = [];
+  const pendingApprovalKey = `copilot:approval:${tenantId}:${threadId}`;
 
   const addToolEvent = (
     name: string,
@@ -233,7 +248,97 @@ async function executeCopilotRun(
   const amountMatch = lower.match(/(?:kes|ksh|sh)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/);
   const amount = amountMatch ? Number(amountMatch[1].replace(/,/g, "")) : null;
   const asksToSendMoney = /send|pay|bulk payroll|payout/.test(lower);
-  if (asksToSendMoney && amount && amount >= 10000) {
+  const approvalReply = parseApprovalReply(lower);
+  const pendingRaw = await env.SESSION_KV.get(pendingApprovalKey);
+  const pending = pendingRaw ? (JSON.parse(pendingRaw) as PendingApproval) : null;
+
+  if (approvalReply && pending) {
+    await env.SESSION_KV.delete(pendingApprovalKey);
+
+    if (approvalReply === "reject") {
+      addToolEvent("initiate_payment", {
+        subscriberId: pending.subscriberId,
+        phone: pending.phone,
+        amount: pending.amount,
+        currency: pending.currency,
+      }, {
+        ok: false,
+        status: "rejected",
+      });
+
+      return {
+        reply: "Payment request rejected. I have not initiated any charge.",
+        toolEvents,
+      };
+    }
+
+    const orchestrator = new PaymentOrchestrator(env);
+    const result = await orchestrator.initiateStkPush({
+      tenantId: pending.tenantId,
+      subscriberId: pending.subscriberId,
+      domainId: pending.domainId,
+      amount: pending.amount,
+      currency: pending.currency,
+      description: pending.description,
+      phone: pending.phone,
+      workflowId: `copilot_${crypto.randomUUID().slice(0, 8)}`,
+    });
+
+    addToolEvent("initiate_payment", {
+      subscriberId: pending.subscriberId,
+      phone: pending.phone,
+      amount: pending.amount,
+      currency: pending.currency,
+    }, {
+      ok: result.ok,
+      status: result.status,
+      intentId: result.intentId,
+      transactionId: result.transactionId,
+      error: result.error,
+    });
+
+    return {
+      reply: result.ok
+        ? `Payment initiated successfully. Intent ${result.intentId ?? "created"}, status ${result.status}.`
+        : `Payment could not be initiated: ${result.error ?? "unknown error"}.`,
+      toolEvents,
+    };
+  }
+
+  const phoneMatch = userMessage.match(/\+?[0-9]{9,15}/);
+
+  if (asksToSendMoney && amount && amount >= 10000 && phoneMatch) {
+    const phone = phoneMatch[0];
+    const row = await env.PLATFORM_DB.prepare(
+      `SELECT id, phone
+       FROM subscribers
+       WHERE tenant_id = ? AND domain_id = ? AND phone = ?
+       LIMIT 1`,
+    )
+      .bind(tenantId, domainId, phone)
+      .first<{ id: string; phone: string }>();
+
+    if (!row) {
+      return {
+        reply: "I need a known subscriber phone in this tenant before I can request payment approval.",
+        toolEvents,
+      };
+    }
+
+    const pendingApproval: PendingApproval = {
+      tenantId,
+      domainId,
+      subscriberId: row.id,
+      phone: row.phone,
+      amount,
+      currency: "KES",
+      description: "Copilot-initiated payment",
+      createdAt: Date.now(),
+    };
+    await env.SESSION_KV.put(pendingApprovalKey, JSON.stringify(pendingApproval), {
+      expirationTtl: 15 * 60,
+    });
+
     const interrupt: CopilotInterrupt = {
       type: "payment_approval",
       title: "Payment Approval Required",
@@ -250,6 +355,52 @@ async function executeCopilotRun(
       toolEvents,
       interrupt,
     };
+  }
+
+  if (asksToSendMoney && amount && amount > 0 && phoneMatch) {
+    const phone = phoneMatch[0];
+    const subscriber = await env.PLATFORM_DB.prepare(
+      `SELECT id, phone
+       FROM subscribers
+       WHERE tenant_id = ? AND domain_id = ? AND phone = ?
+       LIMIT 1`,
+    )
+      .bind(tenantId, domainId, phone)
+      .first<{ id: string; phone: string }>();
+
+    if (subscriber) {
+      const orchestrator = new PaymentOrchestrator(env);
+      const result = await orchestrator.initiateStkPush({
+        tenantId,
+        subscriberId: subscriber.id,
+        domainId,
+        amount,
+        currency: "KES",
+        description: "Copilot-initiated payment",
+        phone: subscriber.phone,
+        workflowId: `copilot_${crypto.randomUUID().slice(0, 8)}`,
+      });
+
+      addToolEvent("initiate_payment", {
+        subscriberId: subscriber.id,
+        phone: subscriber.phone,
+        amount,
+        currency: "KES",
+      }, {
+        ok: result.ok,
+        status: result.status,
+        intentId: result.intentId,
+        transactionId: result.transactionId,
+        error: result.error,
+      });
+
+      return {
+        reply: result.ok
+          ? `Done. I initiated an STK push for KES ${amount.toLocaleString()} to ${subscriber.phone}.`
+          : `I could not initiate that payment: ${result.error ?? "unknown error"}.`,
+        toolEvents,
+      };
+    }
   }
 
   if (lower.includes("failed payment") || lower.includes("failed transactions")) {
@@ -327,7 +478,6 @@ async function executeCopilotRun(
     };
   }
 
-  const phoneMatch = userMessage.match(/\+?[0-9]{9,15}/);
   if (lower.includes("subscriber") && phoneMatch) {
     const phone = phoneMatch[0];
     const row = await env.PLATFORM_DB.prepare(
@@ -407,6 +557,16 @@ async function executeCopilotRun(
       toolEvents,
     };
   }
+}
+
+function parseApprovalReply(text: string): "approve" | "reject" | null {
+  if (/\b(approve|confirm|yes|proceed)\b/.test(text)) {
+    return "approve";
+  }
+  if (/\b(reject|decline|cancel|no)\b/.test(text)) {
+    return "reject";
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
