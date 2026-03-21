@@ -66,6 +66,8 @@ export class DomainOrchestratorDO implements DurableObject {
     switch (url.pathname) {
       case "/message":
         return this.handleMessage(request);
+      case "/admin-chat":
+        return this.handleAdminChat(request);
       case "/status":
         return this.handleStatus();
       case "/reset":
@@ -78,6 +80,122 @@ export class DomainOrchestratorDO implements DurableObject {
   // ---------------------------------------------------------------------------
   // Message Handling (core flow from §6.3)
   // ---------------------------------------------------------------------------
+
+  private async handleAdminChat(request: Request): Promise<Response> {
+    const payload = (await request.json()) as {
+      tenantId?: string;
+      domainId?: string;
+      subscriberId?: string;
+      message?: string;
+      correlationId?: string;
+    };
+
+    const tenantId = String(payload.tenantId ?? "");
+    const domainId = String(payload.domainId ?? "");
+    const subscriberId = String(payload.subscriberId ?? "admin");
+    const messageText = String(payload.message ?? "").trim();
+
+    if (!tenantId || !domainId || !messageText) {
+      return errorResponse("tenantId, domainId, and message are required", 400);
+    }
+
+    const inbound: InboundMessage = {
+      correlationId: payload.correlationId ?? crypto.randomUUID(),
+      channelType: "web",
+      channelId: "copilot-admin",
+      tenantId,
+      domainId,
+      senderId: subscriberId,
+      senderPhone: null,
+      body: messageText,
+      timestamp: Date.now(),
+      isKynesInternal: true,
+      metadata: {
+        source: "copilotkit",
+      },
+    };
+
+    const route: ResolvedRoute = {
+      type: "tenant",
+      tenantId,
+      domainId,
+      targetAgent: null,
+      sessionKey: `${tenantId}:${domainId}:${subscriberId}`,
+      channelConfig: {
+        id: "copilot-admin",
+        tenantId,
+        channelType: "web",
+        channelIdentifier: "copilot-admin",
+        domainId,
+        status: "active",
+        webhookSecret: "",
+      },
+    };
+
+    await this.ensureState(inbound, route);
+    const orchState = this.orchState!;
+    orchState.lastActivity = Date.now();
+    orchState.subscriberProfile = {
+      subscriberId,
+      tenantId,
+      domainId,
+      phone: subscriberId,
+      name: "Admin User",
+      role: "admin",
+      planTier: "enterprise",
+      kycStatus: "full",
+      status: "active",
+      createdAt: new Date().toISOString(),
+    };
+
+    const pinCheck = detectAndRedactPin(inbound.body);
+    if (pinCheck.detected) {
+      orchState.activeWorkflows.clear();
+      await this.persistState();
+      return jsonResponse({
+        ok: true,
+        reply: "Never share your M-Pesa PIN in chat. Enter it only on the M-Pesa prompt on your phone.",
+        action: "pin_disclosure",
+      });
+    }
+
+    orchState.conversationHistory.push({
+      role: "user",
+      content: pinCheck.redacted,
+      timestamp: inbound.timestamp,
+    });
+
+    if (orchState.conversationHistory.length > MAX_HISTORY_TURNS) {
+      orchState.conversationHistory = orchState.conversationHistory.slice(-MAX_HISTORY_TURNS);
+    }
+
+    const intent = await this.parseIntent(pinCheck.redacted, tenantId, domainId);
+
+    let reply: OutboundMessage;
+    if (intent.subAgentId) {
+      reply = await this.delegateToSubAgent(intent, inbound, orchState);
+    } else {
+      reply = await this.generateInlineResponse(inbound, orchState);
+    }
+
+    orchState.conversationHistory.push({
+      role: "assistant",
+      content: reply.body,
+      timestamp: Date.now(),
+    });
+    if (orchState.conversationHistory.length > MAX_HISTORY_TURNS) {
+      orchState.conversationHistory = orchState.conversationHistory.slice(-MAX_HISTORY_TURNS);
+    }
+
+    await this.persistState();
+
+    return jsonResponse({
+      ok: true,
+      reply: reply.body,
+      intent: intent.subAgentId ?? "inline",
+      timestamp: Date.now(),
+    });
+  }
 
   private async handleMessage(request: Request): Promise<Response> {
     const { message, route } = (await request.json()) as {

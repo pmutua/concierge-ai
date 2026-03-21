@@ -73,8 +73,13 @@ async function handleRun(c: Context<{ Bindings: Env }>) {
 
   // Extract tenant context from the request state or properties
   const tenantId = state.tenant?.id ?? body.properties?.tenantId ?? "default";
-  const domainId = state.tenant?.domain ?? "real-estate";
+  const domainId = state.tenant?.domainId ?? state.tenant?.domain ?? body.properties?.domainId ?? "real-estate";
   const subscriberId = "admin"; // Admin portal user
+  const userText = extractMessageContent(lastUserMessage.content);
+
+  if (!userText) {
+    return streamError(c, "Latest user message has no text content");
+  }
 
   // Create an SSE stream
   const { readable, writable } = new TransformStream();
@@ -103,7 +108,7 @@ async function handleRun(c: Context<{ Bindings: Env }>) {
           tenantId,
           domainId,
           subscriberId,
-          lastUserMessage.content,
+          userText,
           messages,
         );
 
@@ -159,57 +164,52 @@ async function generateAgentResponse(
   env: Env,
   tenantId: string,
   domainId: string,
-  _subscriberId: string,
+  subscriberId: string,
   userMessage: string,
-  conversationHistory: Array<{ role: string; content: string }>,
+  _conversationHistory: Array<{ role: string; content: string }>,
 ): Promise<string> {
-  // Build system prompt with tenant context
-  const systemPrompt = `You are Kynes AI, the intelligent assistant for the Kynes MAP (Multi-Agent Platform) admin dashboard.
-You help East African SME business owners manage their operations through an AI-powered platform.
-
-Current context:
-- Tenant ID: ${tenantId}
-- Domain: ${domainId}
-- Platform: Kynes MAP Admin Portal
-
-Your capabilities:
-- Answer questions about subscribers, payments, and agent performance
-- Provide business insights and recommendations
-- Help configure agent workflows and channel settings
-- Explain platform features and billing
-- Summarize daily/weekly business metrics
-
-Be concise, professional, and action-oriented. Use KES (Kenyan Shillings) for currency.
-When discussing payments, always mention M-Pesa as the primary payment rail.`;
-
-  // Use the last few turns for context
-  const recentHistory = conversationHistory.slice(-6).map((m) => ({
-    role: m.role as "user" | "assistant" | "system",
-    content: m.content,
-  }));
-
-  const messages = [
-    { role: "system" as const, content: systemPrompt },
-    ...recentHistory,
-    { role: "user" as const, content: userMessage },
-  ];
-
   try {
-    const result = await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fp8", {
-      messages,
-      max_tokens: 1024,
-      temperature: 0.7,
-    });
+    const doKey = `${tenantId}:${domainId}:${subscriberId}`;
+    const doId = env.DOMAIN_ORCHESTRATOR.idFromName(doKey);
+    const stub = env.DOMAIN_ORCHESTRATOR.get(doId);
 
-    // Workers AI returns { response: string } for text generation
-    if (typeof result === "object" && result !== null && "response" in result) {
-      return (result as { response: string }).response;
+    const res = await stub.fetch(
+      new Request("https://do-orchestrator/admin-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tenantId,
+          domainId,
+          subscriberId,
+          message: userMessage,
+        }),
+      }),
+    );
+
+    if (!res.ok) {
+      const errorText = await res.text();
+      log("warn", "Orchestrator admin-chat returned non-OK response", {
+        status: res.status,
+        tenantId,
+        domainId,
+        errorText,
+      });
+      return "I ran into an issue while contacting the orchestrator. Please try again in a moment.";
     }
 
-    return "I apologize, but I'm having trouble processing your request right now. Please try again.";
+    const result = (await res.json()) as { ok?: boolean; reply?: string };
+    if (result.ok && result.reply) {
+      return result.reply;
+    }
+
+    return "I could not generate a response right now. Please try again.";
   } catch (err) {
-    log("error", "Workers AI call failed", { error: String(err) });
-    return "I'm currently experiencing connectivity issues with the AI service. Please try again in a moment.";
+    log("error", "Orchestrator admin-chat call failed", {
+      error: err instanceof Error ? err.message : String(err),
+      tenantId,
+      domainId,
+    });
+    return "I am currently experiencing connectivity issues. Please try again shortly.";
   }
 }
 
@@ -236,6 +236,33 @@ function chunkText(text: string, maxChunkSize: number): string[] {
   }
 
   return chunks;
+}
+
+function extractMessageContent(content: unknown): string {
+  if (typeof content === "string") {
+    return content.trim();
+  }
+
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object" && "text" in part) {
+          const text = (part as { text?: unknown }).text;
+          return typeof text === "string" ? text : "";
+        }
+        return "";
+      })
+      .join(" ")
+      .trim();
+  }
+
+  if (content && typeof content === "object" && "text" in (content as Record<string, unknown>)) {
+    const text = (content as { text?: unknown }).text;
+    return typeof text === "string" ? text.trim() : "";
+  }
+
+  return "";
 }
 
 function streamError(c: { json: (data: unknown, status: number) => Response }, message: string) {
