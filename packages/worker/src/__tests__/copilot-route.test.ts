@@ -148,6 +148,55 @@ describe("formatSseEventPayload", () => {
 });
 
 describe("copilot route SSE contract", () => {
+  it("returns agent discovery payload from GET /", async () => {
+    const { env } = createRouteEnv();
+
+    const response = await copilot.fetch(
+      new Request("http://localhost/", { method: "GET" }),
+      env,
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("application/json");
+
+    const body = await response.json() as {
+      agents?: Array<{ id?: string; name?: string; description?: string }>;
+    };
+
+    expect(Array.isArray(body.agents)).toBe(true);
+    expect(body.agents?.length).toBeGreaterThan(0);
+    expect(body.agents?.[0]).toMatchObject({
+      id: "orchestrator",
+      name: "Kynes AI Orchestrator",
+    });
+    expect(typeof body.agents?.[0]?.description).toBe("string");
+    expect((body.agents?.[0]?.description ?? "").length).toBeGreaterThan(0);
+  });
+
+  it("returns the same discovery payload from GET /info", async () => {
+    const { env } = createRouteEnv();
+
+    const rootResponse = await copilot.fetch(
+      new Request("http://localhost/", { method: "GET" }),
+      env,
+      createExecutionContext(),
+    );
+    const infoResponse = await copilot.fetch(
+      new Request("http://localhost/info", { method: "GET" }),
+      env,
+      createExecutionContext(),
+    );
+
+    expect(rootResponse.status).toBe(200);
+    expect(infoResponse.status).toBe(200);
+
+    const rootPayload = await rootResponse.json();
+    const infoPayload = await infoResponse.json();
+
+    expect(infoPayload).toEqual(rootPayload);
+  });
+
   it("returns 400 JSON error for requests without a user message", async () => {
     const { env } = createRouteEnv();
 
