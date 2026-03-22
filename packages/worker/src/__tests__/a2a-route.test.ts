@@ -12,16 +12,17 @@ vi.mock("../ingress/middleware/a2a-auth", () => ({
     });
     return next();
   },
-  checkOperationScope: () => ({
+  checkOperationScope: vi.fn(() => ({
     allowed: true,
     requiredScope: "payment:read",
     grantedScopes: "*",
-  }),
+  })),
   emitMcpScopeDenied: vi.fn(async () => undefined),
 }));
 
 import { a2a } from "../routes/a2a";
 import { langoPayA2AClient } from "../langopay/a2a-client";
+import * as authMiddleware from "../ingress/middleware/a2a-auth";
 import type { Env } from "../shared/types";
 
 function createExecutionContext(): ExecutionContext {
@@ -136,6 +137,45 @@ describe("a2a route contracts", () => {
       jsonrpc: "2.0",
       id: "req_2",
       error: { code: -32602, message: "Missing transactionId or intentId" },
+    });
+  });
+
+  it("returns 403 JSON-RPC error when scope check fails", async () => {
+    vi.mocked(authMiddleware.checkOperationScope).mockReturnValueOnce({
+      allowed: false,
+      requiredScope: "payment:read",
+      grantedScopes: "payment:write",
+    });
+
+    const response = await a2a.fetch(
+      new Request("https://api.example.com/a2a", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: "req_3",
+          params: {
+            id: "task_3",
+            metadata: { skill: "status" },
+            message: {
+              parts: [
+                {
+                  text: JSON.stringify({ transactionId: "chk_1" }),
+                },
+              ],
+            },
+          },
+        }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      jsonrpc: "2.0",
+      id: "req_3",
+      error: { code: -32600, message: "Scope 'payment:read' required" },
     });
   });
 });
