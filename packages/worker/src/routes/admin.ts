@@ -95,6 +95,16 @@ admin.put("/tenants/:tenantId/settings", async (c) => {
     .bind(JSON.stringify(updatedConfig), tenantId)
     .run();
 
+  const adminEmail = c.get("adminEmail" as never) as string | undefined;
+  void c.env.WEBHOOK_QUEUE.send({
+    type: "copilot:settings_updated",
+    tenantId,
+    actorType: "admin",
+    actorId: adminEmail ?? "unknown",
+    copilotApprovalCooldownSeconds: cooldown,
+    timestamp: Date.now(),
+  }).catch(() => {});
+
   return c.json({ ok: true, copilotApprovalCooldownSeconds: cooldown });
 });
 

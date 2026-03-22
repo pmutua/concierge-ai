@@ -164,8 +164,7 @@ async function handleRun(c: Context<{ Bindings: Env }>) {
   const encoder = new TextEncoder();
 
   const sendEvent = async (eventType: string, data: Record<string, unknown>) => {
-    const event = { type: eventType, ...data };
-    await writer.write(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+    await writer.write(encoder.encode(formatSseEventPayload(eventType, data)));
   };
 
   // Process in the background
@@ -914,6 +913,14 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
     return fallback;
   }
   return parsed;
+}
+
+export function formatSseEventPayload(
+  eventType: string,
+  data: Record<string, unknown>,
+): string {
+  const event = { type: eventType, ...data };
+  return `data: ${JSON.stringify(event)}\n\n`;
 }
 
 async function loadTenantApprovalCooldownSeconds(

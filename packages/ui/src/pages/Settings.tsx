@@ -36,11 +36,11 @@ export default function Settings() {
     if (!tenant) return;
     const normalized = Math.max(1, Math.min(60, Math.floor(cooldownSeconds || 5)));
     try {
-      await api.updateTenantSettings(tenant.id, {
+      const result = await api.updateTenantSettings(tenant.id, {
         copilotApprovalCooldownSeconds: normalized,
       });
-      setCooldownSeconds(normalized);
-      setSaveMessage("Copilot settings saved");
+      setCooldownSeconds(result.copilotApprovalCooldownSeconds);
+      setSaveMessage(`Copilot settings saved (${result.copilotApprovalCooldownSeconds}s cooldown)`);
     } catch {
       setSaveMessage("Failed to save Copilot settings");
     }

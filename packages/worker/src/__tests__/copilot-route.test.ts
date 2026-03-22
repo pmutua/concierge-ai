@@ -3,6 +3,7 @@ import {
   buildAgUiExecutionEvents,
   buildSseEventSequence,
   executeCopilotRun,
+  formatSseEventPayload,
   parseApprovalReply,
 } from "../routes/copilot";
 import type { Env } from "../shared/types";
@@ -85,6 +86,17 @@ describe("parseApprovalReply", () => {
 
   it("returns null for unrelated text", () => {
     expect(parseApprovalReply("show me analytics")).toBeNull();
+  });
+});
+
+describe("formatSseEventPayload", () => {
+  it("serializes event payload in SSE data format", () => {
+    const payload = formatSseEventPayload("RUN_STARTED", { runId: "run_1" });
+    expect(payload.startsWith("data: ")).toBe(true);
+    expect(payload.endsWith("\n\n")).toBe(true);
+
+    const json = payload.slice("data: ".length, -2);
+    expect(JSON.parse(json)).toEqual({ type: "RUN_STARTED", runId: "run_1" });
   });
 });
 
