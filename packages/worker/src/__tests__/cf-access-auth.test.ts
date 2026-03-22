@@ -135,4 +135,63 @@ describe("cfAccessAuth middleware", () => {
     });
     expect(fetchMock).toHaveBeenCalledWith("https://team.example.com/cdn-cgi/access/certs");
   });
+
+  it("reuses JWKS cache across consecutive authenticated requests", async () => {
+    const env = createAuthContractEnv({
+      cfAccessTeamDomain: "team-cache.example.com",
+      cfAccessAud: "aud_cache",
+    }) as Env;
+
+    const { token, jwk } = await createSignedCfAccessJwt({
+      kid: "kid_cache_1",
+      sub: "admin-sub-cache",
+      email: "cache@kynes.test",
+      aud: "aud_cache",
+      iss: "https://team-cache.example.com",
+    });
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "https://team-cache.example.com/cdn-cgi/access/certs") {
+        return new Response(JSON.stringify({ keys: [jwk] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    const app = new Hono<{ Bindings: Env }>();
+    app.use("*", cfAccessAuth);
+    app.get("/protected", (c) => {
+      const adminEmail = c.get("adminEmail" as never) as string;
+      return c.json({ adminEmail });
+    });
+
+    const first = await app.fetch(
+      new Request("http://localhost/protected", {
+        method: "GET",
+        headers: {
+          "Cf-Access-Jwt-Assertion": token,
+        },
+      }),
+      env,
+      createExecutionContext(),
+    );
+
+    const second = await app.fetch(
+      new Request("http://localhost/protected", {
+        method: "GET",
+        headers: {
+          "Cf-Access-Jwt-Assertion": token,
+        },
+      }),
+      env,
+      createExecutionContext(),
+    );
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
