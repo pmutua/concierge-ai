@@ -148,6 +148,29 @@ describe("formatSseEventPayload", () => {
 });
 
 describe("copilot route SSE contract", () => {
+  it("returns 400 JSON error for requests without a user message", async () => {
+    const { env } = createRouteEnv();
+
+    const request = new Request("http://localhost/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages: [{ role: "assistant", content: "hello" }],
+        threadId: "thread_route_bad_request",
+        runId: "run_route_bad_request",
+      }),
+    });
+
+    const response = await copilot.fetch(request, env, createExecutionContext());
+    expect(response.status).toBe(400);
+    expect(response.headers.get("Content-Type")).toContain("application/json");
+
+    const body = await response.json();
+    expect(body).toEqual({ error: "No user message found in request" });
+  });
+
   it("streams ordered AG-UI events for a navigation prompt", async () => {
     const { env } = createRouteEnv();
 
