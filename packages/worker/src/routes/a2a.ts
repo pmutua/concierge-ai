@@ -95,7 +95,12 @@ a2a.post("/a2a", a2aBearerAuth, async (c) => {
     }
 
     const statusResult = await langoPayA2AClient.queryStatus(transactionId, c.env, tenantId);
-    const state = statusResult.status === "not_found" ? "failed" : "completed";
+    const state =
+      statusResult.status === "not_found"
+        ? "failed"
+        : statusResult.status === "pending" || statusResult.status === "initiated"
+          ? "working"
+          : "completed";
 
     return c.json({
       jsonrpc: "2.0",

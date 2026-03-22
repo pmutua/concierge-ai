@@ -102,9 +102,61 @@ describe("a2a route contracts", () => {
       };
     };
 
-    expect(body.result?.status?.state).toBe("completed");
+    expect(body.result?.status?.state).toBe("working");
     const payload = JSON.parse(body.result?.status?.message?.parts?.[0]?.text ?? "{}");
     expect(payload).toMatchObject({ ok: true, status: "pending" });
+  });
+
+  it("supports check_transaction skill alias and returns not_found payload", async () => {
+    const querySpy = vi
+      .spyOn(langoPayA2AClient, "queryStatus")
+      .mockResolvedValue({
+        status: "not_found",
+        details: {
+          transactionId: "missing_txn",
+          error: "Transaction not found",
+        },
+      });
+
+    const response = await a2a.fetch(
+      new Request("https://api.example.com/a2a", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: "req_4",
+          params: {
+            id: "task_4",
+            metadata: { skill: "check_transaction" },
+            message: {
+              parts: [
+                {
+                  text: JSON.stringify({ transactionId: "missing_txn" }),
+                },
+              ],
+            },
+          },
+        }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(200);
+    expect(querySpy).toHaveBeenCalledWith("missing_txn", expect.any(Object), "tenant_1");
+
+    const body = (await response.json()) as {
+      result?: {
+        status?: {
+          state?: string;
+          message?: { parts?: Array<{ text?: string }> };
+        };
+      };
+    };
+
+    expect(body.result?.status?.state).toBe("failed");
+    const payload = JSON.parse(body.result?.status?.message?.parts?.[0]?.text ?? "{}");
+    expect(payload).toMatchObject({ ok: false, status: "not_found" });
   });
 
   it("returns JSON-RPC validation error when status query identifier is missing", async () => {
