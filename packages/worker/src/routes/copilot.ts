@@ -241,7 +241,8 @@ export async function executeCopilotRun(
 ): Promise<CopilotExecutionResult> {
   const lower = userMessage.toLowerCase();
   const toolEvents: CopilotToolEvent[] = [];
-  const cooldownSeconds = parsePositiveInt(env.COPILOT_APPROVAL_COOLDOWN_SECONDS, 5);
+  const tenantCooldownSeconds = await loadTenantApprovalCooldownSeconds(env, tenantId);
+  const cooldownSeconds = tenantCooldownSeconds ?? parsePositiveInt(env.COPILOT_APPROVAL_COOLDOWN_SECONDS, 5);
   const pendingApprovalKey = `copilot:approval:${tenantId}:${threadId}`;
   const initiatePayment = deps.initiatePayment ?? buildPaymentExecutor(env);
   const emitEvent = deps.emitEvent ?? ((eventType, payload) => emitCopilotEvent(env, eventType, payload));
@@ -913,6 +914,31 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
     return fallback;
   }
   return parsed;
+}
+
+async function loadTenantApprovalCooldownSeconds(
+  env: Env,
+  tenantId: string,
+): Promise<number | null> {
+  const row = await env.PLATFORM_DB.prepare(
+    "SELECT config FROM tenants WHERE id = ?",
+  )
+    .bind(tenantId)
+    .first<{ config: string | null }>();
+
+  if (!row?.config) return null;
+
+  try {
+    const config = JSON.parse(row.config) as Record<string, unknown>;
+    const fromConfig = Number(config.copilotApprovalCooldownSeconds ?? NaN);
+    if (Number.isFinite(fromConfig) && fromConfig > 0) {
+      return Math.floor(fromConfig);
+    }
+  } catch {
+    // ignore malformed config and fall back to env default
+  }
+
+  return null;
 }
 
 export { copilot };

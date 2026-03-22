@@ -37,6 +37,67 @@ admin.get("/tenants/:tenantId", async (c) => {
   return c.json(tenant);
 });
 
+admin.get("/tenants/:tenantId/settings", async (c) => {
+  const tenantId = c.req.param("tenantId");
+  const row = await c.env.PLATFORM_DB.prepare(
+    "SELECT config FROM tenants WHERE id = ?",
+  )
+    .bind(tenantId)
+    .first<{ config: string | null }>();
+
+  if (!row) return errorResponse("Tenant not found", 404);
+
+  let config: Record<string, unknown> = {};
+  try {
+    config = row.config ? (JSON.parse(row.config) as Record<string, unknown>) : {};
+  } catch {
+    config = {};
+  }
+
+  return c.json({
+    copilotApprovalCooldownSeconds: Number(config.copilotApprovalCooldownSeconds ?? 5),
+  });
+});
+
+admin.put("/tenants/:tenantId/settings", async (c) => {
+  const tenantId = c.req.param("tenantId");
+  const body = (await c.req.json()) as { copilotApprovalCooldownSeconds?: number };
+
+  const cooldownRaw = Number(body.copilotApprovalCooldownSeconds ?? NaN);
+  if (!Number.isFinite(cooldownRaw) || cooldownRaw < 1 || cooldownRaw > 60) {
+    return errorResponse("copilotApprovalCooldownSeconds must be between 1 and 60", 400);
+  }
+  const cooldown = Math.floor(cooldownRaw);
+
+  const row = await c.env.PLATFORM_DB.prepare(
+    "SELECT config FROM tenants WHERE id = ?",
+  )
+    .bind(tenantId)
+    .first<{ config: string | null }>();
+
+  if (!row) return errorResponse("Tenant not found", 404);
+
+  let config: Record<string, unknown> = {};
+  try {
+    config = row.config ? (JSON.parse(row.config) as Record<string, unknown>) : {};
+  } catch {
+    config = {};
+  }
+
+  const updatedConfig = {
+    ...config,
+    copilotApprovalCooldownSeconds: cooldown,
+  };
+
+  await c.env.PLATFORM_DB.prepare(
+    "UPDATE tenants SET config = ?, updated_at = datetime('now') WHERE id = ?",
+  )
+    .bind(JSON.stringify(updatedConfig), tenantId)
+    .run();
+
+  return c.json({ ok: true, copilotApprovalCooldownSeconds: cooldown });
+});
+
 // ---------------------------------------------------------------------------
 // Subscribers
 // ---------------------------------------------------------------------------

@@ -12,6 +12,7 @@ function createEnv(overrides?: {
   subscriberLookupRow?: Record<string, unknown> | null;
   subscriberLookupRows?: Record<string, unknown>[];
   kvGetImpl?: (key: string) => Promise<string | null>;
+  tenantConfig?: Record<string, unknown> | null;
 }) {
   const kvStore = {
     get: vi.fn(async (key: string) => {
@@ -44,6 +45,11 @@ function createEnv(overrides?: {
   db.prepare = vi.fn((sql: string) => ({
     bind: vi.fn(() => ({
       first: vi.fn(async () => {
+        if (sql.includes("SELECT config FROM tenants")) {
+          return overrides?.tenantConfig
+            ? { config: JSON.stringify(overrides.tenantConfig) }
+            : { config: null };
+        }
         if (sql.includes("FROM subscribers")) {
           return overrides?.subscriberLookupRow ?? null;
         }
@@ -461,6 +467,29 @@ describe("executeCopilotRun", () => {
     const cooldownCall = putCalls.find((call) => String(call[0]).includes("copilot:approval:cooldown"));
     expect(cooldownCall).toBeDefined();
     expect(cooldownCall?.[2]).toMatchObject({ expirationTtl: 9 });
+  });
+
+  it("uses tenant config cooldown over env fallback", async () => {
+    const { env, kvStore } = createEnv({
+      kvGetImpl: async () => null,
+      tenantConfig: { copilotApprovalCooldownSeconds: 11 },
+    });
+    (env as unknown as { COPILOT_APPROVAL_COOLDOWN_SECONDS?: string }).COPILOT_APPROVAL_COOLDOWN_SECONDS = "5";
+
+    await executeCopilotRun(
+      env,
+      "ten_1",
+      "real-estate",
+      "admin",
+      "thread_tenant_ttl",
+      "approve",
+      [],
+    );
+
+    const putCalls = kvStore.put.mock.calls as unknown[][];
+    const cooldownCall = putCalls.find((call) => String(call[0]).includes("copilot:approval:cooldown"));
+    expect(cooldownCall).toBeDefined();
+    expect(cooldownCall?.[2]).toMatchObject({ expirationTtl: 11 });
   });
 
   it("uses full phone value for single payment lookups", async () => {

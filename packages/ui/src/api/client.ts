@@ -53,6 +53,7 @@ import type {
   ChannelConfig,
   SubAgent,
   DomainAnalytics,
+  TenantSettings,
 } from "@/lib/types";
 
 export const api = {
@@ -69,6 +70,18 @@ export const api = {
 
   getTenant: (tenantId: string) =>
     request<Tenant>(`/admin/tenants/${encodeURIComponent(tenantId)}`),
+
+  getTenantSettings: (tenantId: string) =>
+    request<TenantSettings>(`/admin/tenants/${encodeURIComponent(tenantId)}/settings`),
+
+  updateTenantSettings: (tenantId: string, payload: TenantSettings) =>
+    request<{ ok: boolean; copilotApprovalCooldownSeconds: number }>(
+      `/admin/tenants/${encodeURIComponent(tenantId)}/settings`,
+      {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      },
+    ),
 
   // Subscribers
   listSubscribers: (tenantId: string) =>

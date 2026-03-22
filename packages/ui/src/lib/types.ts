@@ -47,6 +47,10 @@ export interface Tenant {
   createdAt: string;
 }
 
+export interface TenantSettings {
+  copilotApprovalCooldownSeconds: number;
+}
+
 // ---------------------------------------------------------------------------
 // Agent & Sub-Agent
 // ---------------------------------------------------------------------------

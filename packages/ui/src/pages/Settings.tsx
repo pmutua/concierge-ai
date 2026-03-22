@@ -1,4 +1,5 @@
 import { Save, Globe, Palette, Bell, Lock, Database } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
   Card,
   CardContent,
@@ -13,12 +14,37 @@ import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuthStore } from "@/stores/auth";
+import { api } from "@/api/client";
 
 /**
  * Settings page — tenant branding, notifications, security, data preferences.
  */
 export default function Settings() {
   const tenant = useAuthStore((s) => s.tenant);
+  const [cooldownSeconds, setCooldownSeconds] = useState(5);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!tenant) return;
+    api
+      .getTenantSettings(tenant.id)
+      .then((settings) => setCooldownSeconds(settings.copilotApprovalCooldownSeconds))
+      .catch(() => setSaveMessage("Could not load tenant settings"));
+  }, [tenant]);
+
+  const saveCopilotSettings = async () => {
+    if (!tenant) return;
+    const normalized = Math.max(1, Math.min(60, Math.floor(cooldownSeconds || 5)));
+    try {
+      await api.updateTenantSettings(tenant.id, {
+        copilotApprovalCooldownSeconds: normalized,
+      });
+      setCooldownSeconds(normalized);
+      setSaveMessage("Copilot settings saved");
+    } catch {
+      setSaveMessage("Failed to save Copilot settings");
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -181,6 +207,31 @@ export default function Settings() {
                 </div>
                 <Button variant="outline" size="sm">View Logs</Button>
               </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Copilot Safety Controls</CardTitle>
+              <CardDescription>Prevent duplicate approval commands from being executed too quickly</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2 max-w-xs">
+                <Label htmlFor="copilotCooldown">Approval Cooldown (seconds)</Label>
+                <Input
+                  id="copilotCooldown"
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={cooldownSeconds}
+                  onChange={(e) => setCooldownSeconds(Number(e.target.value || 5))}
+                />
+              </div>
+              <Button onClick={saveCopilotSettings}>
+                <Save className="h-4 w-4 mr-2" />
+                Save Copilot Settings
+              </Button>
+              {saveMessage && <p className="text-xs text-muted-foreground">{saveMessage}</p>}
             </CardContent>
           </Card>
         </TabsContent>
