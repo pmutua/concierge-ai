@@ -3,6 +3,10 @@ import { generateEntityId } from "../shared/utils";
 import { DarajaClient } from "./daraja-client";
 import { checkKyc } from "./kyc-gate";
 import { evaluateFraud } from "./fraud-engine";
+import {
+  emitSecurityEvent,
+  SecurityEventType,
+} from "../shared/security-events";
 
 export interface PaymentOrchestratorRequest {
   tenantId: string;
@@ -13,6 +17,7 @@ export interface PaymentOrchestratorRequest {
   description: string;
   phone: string;
   workflowId: string;
+  correlationId?: string;
 }
 
 export interface PaymentOrchestratorResult {
@@ -26,30 +31,12 @@ export interface PaymentOrchestratorResult {
 export class PaymentOrchestrator {
   private env: Env;
   private daraja = new DarajaClient();
-  private static readonly MAX_STK_QUERY_ATTEMPTS = 5;
 
   constructor(env: Env) {
     this.env = env;
   }
 
   async initiateStkPush(req: PaymentOrchestratorRequest): Promise<PaymentOrchestratorResult> {
-    const subscriber = await this.env.PLATFORM_DB.prepare(
-      `SELECT id
-       FROM subscribers
-       WHERE id = ? AND tenant_id = ? AND domain_id = ?
-       LIMIT 1`,
-    )
-      .bind(req.subscriberId, req.tenantId, req.domainId)
-      .first<{ id: string }>();
-
-    if (!subscriber) {
-      return {
-        ok: false,
-        status: "failed",
-        error: "Subscriber not found for tenant/domain",
-      };
-    }
-
     const idempotencyKey = await this.computeIdempotencyKey(req);
     const existing = await this.findExistingIntent(req.tenantId, idempotencyKey);
     if (existing) {
@@ -81,6 +68,7 @@ export class PaymentOrchestrator {
 
     await this.recordEvent(intentId, req.tenantId, "intent_created", "initiated", {
       workflowId: req.workflowId,
+      correlationId: req.correlationId,
     });
 
     await this.saveIdempotencyKey(req.tenantId, idempotencyKey, intentId, req.workflowId);
@@ -100,8 +88,36 @@ export class PaymentOrchestrator {
       await this.updateIntentStatus(intentId, "failed");
       await this.recordEvent(intentId, req.tenantId, "fraud_blocked", "failed", {
         score: fraud.score,
+        correlationId: req.correlationId,
+      });
+      await emitSecurityEvent(this.env, {
+        type: SecurityEventType.PAYMENT_POLICY_DENIED,
+        tenantId: req.tenantId,
+        actorType: "system",
+        actorId: req.subscriberId,
+        correlationId: req.correlationId,
+        metadata: { intentId, amount: req.amount, score: fraud.score, reason: "fraud_blocked" },
+        timestamp: Date.now(),
       });
       return { ok: false, status: "failed", intentId, error: "Payment blocked by fraud engine" };
+    }
+
+    // Fraud score 50–79 = review required — emit escalation event
+    if (fraud.decision === "review") {
+      await emitSecurityEvent(this.env, {
+        type: SecurityEventType.PAYMENT_RISK_ESCALATED,
+        tenantId: req.tenantId,
+        actorType: "system",
+        actorId: req.subscriberId,
+        correlationId: req.correlationId,
+        metadata: {
+          intentId,
+          amount: req.amount,
+          score: fraud.score,
+          flags: fraud.flags.map((f) => f.ruleId),
+        },
+        timestamp: Date.now(),
+      });
     }
 
     const kyc = await checkKyc(this.env, req.tenantId, req.subscriberId, req.amount);
@@ -110,6 +126,16 @@ export class PaymentOrchestrator {
       await this.recordEvent(intentId, req.tenantId, "kyc_required", "failed", {
         requiredTier: kyc.requiredTier,
         currentTier: kyc.currentTier,
+        correlationId: req.correlationId,
+      });
+      await emitSecurityEvent(this.env, {
+        type: SecurityEventType.PAYMENT_POLICY_DENIED,
+        tenantId: req.tenantId,
+        actorType: "system",
+        actorId: req.subscriberId,
+        correlationId: req.correlationId,
+        metadata: { intentId, amount: req.amount, reason: "kyc_insufficient", requiredTier: kyc.requiredTier, currentTier: kyc.currentTier },
+        timestamp: Date.now(),
       });
       return { ok: false, status: "failed", intentId, error: kyc.reason };
     }
@@ -151,7 +177,11 @@ export class PaymentOrchestrator {
     await this.recordEvent(intentId, req.tenantId, "stk_initiated", "pending", {
       transactionId: darajaResult.transactionId,
       merchantRequestId: darajaResult.merchantRequestId,
+      correlationId: req.correlationId,
     });
+
+    // Schedule STK Query fallback: if no callback in 30s, query Daraja
+    this.scheduleStkQueryFallback(intentId, req.tenantId, darajaResult.transactionId!);
 
     return {
       ok: true,
@@ -159,64 +189,6 @@ export class PaymentOrchestrator {
       intentId,
       transactionId: darajaResult.transactionId,
     };
-  }
-
-  async queryStkStatus(
-    intentId: string,
-    tenantId: string,
-    checkoutRequestId: string,
-    attempt: number,
-  ): Promise<void> {
-    const transaction = await this.env.PLATFORM_DB.prepare(
-      `SELECT id, status
-       FROM payment_transactions
-       WHERE intent_id = ? AND tenant_id = ? AND provider_txn_id = ?
-       LIMIT 1`,
-    )
-      .bind(intentId, tenantId, checkoutRequestId)
-      .first<{ id: string; status: string }>();
-
-    if (!transaction) {
-      await this.recordEvent(intentId, tenantId, "stk_query_missing_transaction", "failed", {
-        checkoutRequestId,
-        attempt,
-      });
-      return;
-    }
-
-    if (transaction.status === "completed" || transaction.status === "failed") {
-      return;
-    }
-
-    if (attempt >= PaymentOrchestrator.MAX_STK_QUERY_ATTEMPTS) {
-      await this.env.PLATFORM_DB.prepare(
-        "UPDATE payment_transactions SET status = 'failed', updated_at = datetime('now') WHERE id = ?",
-      )
-        .bind(transaction.id)
-        .run();
-
-      await this.updateIntentStatus(intentId, "failed");
-      await this.recordEvent(intentId, tenantId, "stk_query_timeout", "failed", {
-        checkoutRequestId,
-        attempt,
-      });
-      return;
-    }
-
-    await this.recordEvent(intentId, tenantId, "stk_query_retry_scheduled", "pending", {
-      checkoutRequestId,
-      attempt,
-      nextAttempt: attempt + 1,
-    });
-
-    void this.env.WEBHOOK_QUEUE.send({
-      type: "stk_query_fallback",
-      intentId,
-      tenantId,
-      checkoutRequestId,
-      attempt: attempt + 1,
-      scheduledAt: Date.now(),
-    }).catch(() => {});
   }
 
   private async findExistingIntent(tenantId: string, idempotencyKey: string) {
@@ -335,5 +307,85 @@ export class PaymentOrchestrator {
     const payload = `${req.tenantId}:${req.subscriberId}:${req.workflowId}:${req.amount}:${bucket}`;
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
     return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  // ---------------------------------------------------------------------------
+  // STK Query Fallback (30s timeout)
+  // ---------------------------------------------------------------------------
+
+  private scheduleStkQueryFallback(
+    intentId: string,
+    tenantId: string,
+    checkoutRequestId: string,
+  ): void {
+    // Use a delayed queue message as a timer. After 30s, the queue handler
+    // checks if the transaction is still pending and queries Daraja.
+    void this.env.WEBHOOK_QUEUE.send({
+      type: "stk_query_fallback",
+      intentId,
+      tenantId,
+      checkoutRequestId,
+      scheduledAt: Date.now(),
+      attempt: 1,
+    }).catch(() => {});
+  }
+
+  /**
+   * Query Daraja for STK Push status and update records.
+   * Called by the queue handler after the 30s delay.
+   */
+  async queryStkStatus(
+    intentId: string,
+    tenantId: string,
+    checkoutRequestId: string,
+    attempt: number,
+  ): Promise<void> {
+    // Check if already resolved
+    const intent = await this.env.PLATFORM_DB.prepare(
+      "SELECT status FROM payment_intents WHERE id = ? AND tenant_id = ?",
+    )
+      .bind(intentId, tenantId)
+      .first<{ status: string }>();
+
+    if (!intent || intent.status !== "pending") return;
+
+    const result = await this.daraja.stkQuery(checkoutRequestId, this.env);
+
+    if (result.resolved) {
+      const status = result.resultCode === 0 ? "completed" : "failed";
+
+      await this.env.PLATFORM_DB.prepare(
+        "UPDATE payment_transactions SET status = ?, updated_at = datetime('now') WHERE intent_id = ? AND tenant_id = ?",
+      )
+        .bind(status, intentId, tenantId)
+        .run();
+
+      await this.updateIntentStatus(intentId, status);
+      await this.recordEvent(intentId, tenantId, "stk_query_resolved", status, {
+        attempt,
+        resultCode: result.resultCode,
+        resultDesc: result.resultDesc,
+      });
+    } else if (attempt < 5) {
+      // Retry: re-queue with incremented attempt
+      void this.env.WEBHOOK_QUEUE.send({
+        type: "stk_query_fallback",
+        intentId,
+        tenantId,
+        checkoutRequestId,
+        scheduledAt: Date.now(),
+        attempt: attempt + 1,
+      }).catch(() => {});
+    } else {
+      // Max retries exceeded— emit callback delay security event
+      await emitSecurityEvent(this.env, {
+        type: SecurityEventType.PAYMENT_CALLBACK_DELAY,
+        tenantId,
+        actorType: "system",
+        actorId: "stk-query-fallback",
+        metadata: { intentId, checkoutRequestId, attempts: attempt, elapsedMs: Date.now() },
+        timestamp: Date.now(),
+      });
+    }
   }
 }

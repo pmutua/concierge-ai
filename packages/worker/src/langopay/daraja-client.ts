@@ -18,6 +18,15 @@ export interface DarajaStkResult {
   raw?: Record<string, unknown>;
 }
 
+export interface DarajaStkQueryResult {
+  ok: boolean;
+  resolved: boolean;
+  resultCode?: number;
+  resultDesc?: string;
+  error?: string;
+  raw?: Record<string, unknown>;
+}
+
 interface DarajaTokenResponse {
   access_token?: string;
   expires_in?: string;
@@ -30,6 +39,14 @@ interface DarajaStkResponse {
   ResponseDescription?: string;
   CustomerMessage?: string;
   errorMessage?: string;
+}
+
+interface DarajaStkQueryResponse {
+  ResponseCode?: string;
+  ResponseDescription?: string;
+  errorMessage?: string;
+  ResultCode?: number;
+  ResultDesc?: string;
 }
 
 export class DarajaClient {
@@ -111,6 +128,67 @@ export class DarajaClient {
       transactionId: data.CheckoutRequestID ?? data.MerchantRequestID,
       merchantRequestId: data.MerchantRequestID,
       status: "initiated",
+      raw: data as Record<string, unknown>,
+    };
+  }
+
+  async stkQuery(checkoutRequestId: string, env: Env): Promise<DarajaStkQueryResult> {
+    const missing = this.getMissingConfig(env);
+    if (missing.length > 0) {
+      return {
+        ok: false,
+        resolved: false,
+        error: `Daraja config missing: ${missing.join(", ")}`,
+      };
+    }
+
+    const token = await this.getAccessToken(env);
+    if (!token) {
+      return {
+        ok: false,
+        resolved: false,
+        error: "Daraja token request failed",
+      };
+    }
+
+    const timestamp = this.formatTimestamp(new Date());
+    const shortcode = env.DARAJA_SHORTCODE;
+    const password = btoa(`${shortcode}${env.DARAJA_PASSKEY}${timestamp}`);
+
+    const payload = {
+      BusinessShortCode: shortcode,
+      Password: password,
+      Timestamp: timestamp,
+      CheckoutRequestID: checkoutRequestId,
+    };
+
+    const res = await fetch(`${env.DARAJA_BASE_URL}/mpesa/stkpushquery/v1/query`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = (await res.json()) as DarajaStkQueryResponse;
+    if (!res.ok || data.ResponseCode !== "0") {
+      return {
+        ok: false,
+        resolved: false,
+        error: data.errorMessage ?? data.ResponseDescription ?? "Daraja STK query failed",
+        raw: data as Record<string, unknown>,
+      };
+    }
+
+    const resultCode = Number(data.ResultCode);
+    const resolved = Number.isFinite(resultCode);
+
+    return {
+      ok: true,
+      resolved,
+      resultCode: resolved ? resultCode : undefined,
+      resultDesc: data.ResultDesc,
       raw: data as Record<string, unknown>,
     };
   }
