@@ -29,6 +29,14 @@ export interface PaymentOrchestratorResult {
 }
 
 export class PaymentOrchestrator {
+  private static readonly STK_CALLBACK_GRACE_MS = 30_000;
+  private static readonly STK_QUERY_POLL_INTERVAL_MS = 15_000;
+  private static readonly STK_QUERY_POLL_WINDOW_MS = 120_000;
+  private static readonly STK_QUERY_MAX_ATTEMPTS = Math.max(
+    1,
+    Math.floor(PaymentOrchestrator.STK_QUERY_POLL_WINDOW_MS / PaymentOrchestrator.STK_QUERY_POLL_INTERVAL_MS),
+  );
+
   private env: Env;
   private daraja = new DarajaClient();
 
@@ -318,6 +326,8 @@ export class PaymentOrchestrator {
     tenantId: string,
     checkoutRequestId: string,
   ): void {
+    const firstScheduledAt = Date.now();
+
     // Use a delayed queue message as a timer. After 30s, the queue handler
     // checks if the transaction is still pending and queries Daraja.
     void this.env.WEBHOOK_QUEUE.send({
@@ -325,7 +335,9 @@ export class PaymentOrchestrator {
       intentId,
       tenantId,
       checkoutRequestId,
-      scheduledAt: Date.now(),
+      firstScheduledAt,
+      scheduledAt: firstScheduledAt,
+      requiredDelayMs: PaymentOrchestrator.STK_CALLBACK_GRACE_MS,
       attempt: 1,
     }).catch(() => {});
   }
@@ -339,6 +351,7 @@ export class PaymentOrchestrator {
     tenantId: string,
     checkoutRequestId: string,
     attempt: number,
+    firstScheduledAt: number,
   ): Promise<void> {
     // Check if already resolved
     const intent = await this.env.PLATFORM_DB.prepare(
@@ -366,24 +379,31 @@ export class PaymentOrchestrator {
         resultCode: result.resultCode,
         resultDesc: result.resultDesc,
       });
-    } else if (attempt < 5) {
+    } else if (attempt < PaymentOrchestrator.STK_QUERY_MAX_ATTEMPTS) {
       // Retry: re-queue with incremented attempt
       void this.env.WEBHOOK_QUEUE.send({
         type: "stk_query_fallback",
         intentId,
         tenantId,
         checkoutRequestId,
+        firstScheduledAt,
         scheduledAt: Date.now(),
+        requiredDelayMs: PaymentOrchestrator.STK_QUERY_POLL_INTERVAL_MS,
         attempt: attempt + 1,
       }).catch(() => {});
     } else {
-      // Max retries exceeded— emit callback delay security event
+      // Max retries exceeded: emit callback delay security event
       await emitSecurityEvent(this.env, {
         type: SecurityEventType.PAYMENT_CALLBACK_DELAY,
         tenantId,
         actorType: "system",
         actorId: "stk-query-fallback",
-        metadata: { intentId, checkoutRequestId, attempts: attempt, elapsedMs: Date.now() },
+        metadata: {
+          intentId,
+          checkoutRequestId,
+          attempts: attempt,
+          elapsedMs: Math.max(0, Date.now() - firstScheduledAt),
+        },
         timestamp: Date.now(),
       });
     }

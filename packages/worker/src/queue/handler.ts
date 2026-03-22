@@ -10,8 +10,10 @@ import { log, generateEntityId } from "../shared/utils/index";
 import { hashPii } from "../shared/security-events";
 import { PaymentOrchestrator } from "../langopay/payment-orchestrator";
 
-/** Minimum delay (ms) between STK query fallback scheduling and execution. */
-const STK_QUERY_DELAY_MS = 30_000;
+/** Default delay (ms) for first STK fallback query if no explicit delay is provided. */
+const STK_QUERY_INITIAL_DELAY_MS = 30_000;
+/** Default delay (ms) for retry STK fallback polls when no explicit delay is provided. */
+const STK_QUERY_RETRY_DELAY_MS = 15_000;
 
 export async function handleQueueBatch(
   batch: MessageBatch,
@@ -30,9 +32,15 @@ export async function handleQueueBatch(
     try {
       // STK Query Fallback: delayed check for missing Daraja callbacks
       if (eventType === "stk_query_fallback") {
-        const scheduledAt = event.scheduledAt as number;
+        const attempt = Number(event.attempt ?? 1);
+        const scheduledAt = Number(event.scheduledAt ?? Date.now());
+        const firstScheduledAt = Number(event.firstScheduledAt ?? scheduledAt);
+        const requiredDelayMs = Number(
+          event.requiredDelayMs ?? (attempt <= 1 ? STK_QUERY_INITIAL_DELAY_MS : STK_QUERY_RETRY_DELAY_MS),
+        );
+
         const elapsed = Date.now() - scheduledAt;
-        if (elapsed < STK_QUERY_DELAY_MS) {
+        if (elapsed < requiredDelayMs) {
           // Re-queue — not enough time has passed
           msg.retry();
           continue;
@@ -43,7 +51,8 @@ export async function handleQueueBatch(
           event.intentId as string,
           event.tenantId as string,
           event.checkoutRequestId as string,
-          (event.attempt as number) ?? 1,
+          attempt,
+          firstScheduledAt,
         );
         msg.ack();
         continue;

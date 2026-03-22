@@ -63,9 +63,11 @@ describe("handleQueueBatch stk_query_fallback", () => {
 
   it("queries stk status and acknowledges when delay has elapsed", async () => {
     const env = createEnv();
+    const firstScheduledAt = Date.now() - 31_000;
     const msg = createAckableMessage({
       type: "stk_query_fallback",
-      scheduledAt: Date.now() - 31_000,
+      firstScheduledAt,
+      scheduledAt: firstScheduledAt,
       intentId: "pay_1",
       tenantId: "tenant_1",
       checkoutRequestId: "chk_1",
@@ -84,8 +86,38 @@ describe("handleQueueBatch stk_query_fallback", () => {
       env,
     );
 
-    expect(querySpy).toHaveBeenCalledWith("pay_1", "tenant_1", "chk_1", 2);
+    expect(querySpy).toHaveBeenCalledWith("pay_1", "tenant_1", "chk_1", 2, firstScheduledAt);
     expect(msg.ack).toHaveBeenCalledTimes(1);
     expect(msg.retry).not.toHaveBeenCalled();
+  });
+
+  it("uses 15s retry cadence for subsequent polling attempts", async () => {
+    const env = createEnv();
+    const firstScheduledAt = Date.now() - 55_000;
+    const msg = createAckableMessage({
+      type: "stk_query_fallback",
+      firstScheduledAt,
+      scheduledAt: Date.now() - 10_000,
+      intentId: "pay_1",
+      tenantId: "tenant_1",
+      checkoutRequestId: "chk_1",
+      attempt: 2,
+    });
+
+    const querySpy = vi
+      .spyOn(PaymentOrchestrator.prototype, "queryStkStatus")
+      .mockResolvedValue(undefined);
+
+    await handleQueueBatch(
+      {
+        queue: "webhook-queue",
+        messages: [msg],
+      } as unknown as MessageBatch,
+      env,
+    );
+
+    expect(msg.retry).toHaveBeenCalledTimes(1);
+    expect(msg.ack).not.toHaveBeenCalled();
+    expect(querySpy).not.toHaveBeenCalled();
   });
 });
