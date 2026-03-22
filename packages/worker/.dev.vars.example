@@ -1,0 +1,32 @@
+# Kynes MAP Worker — Local Development Secrets
+# Copy this to .dev.vars and fill in real values.
+# Wrangler reads this file automatically during `wrangler dev`.
+# NEVER commit this file — it is gitignored.
+
+# --- Auth ---
+WHATSAPP_VERIFY_TOKEN=
+WHATSAPP_API_TOKEN=
+CF_ACCESS_TEAM_DOMAIN=
+CF_ACCESS_AUD=
+KYNES_INTERNAL_SECRET=
+LANGOPAY_A2A_SECRET=
+
+# --- Daraja / M-Pesa (Sandbox) ---
+DARAJA_CONSUMER_KEY=
+DARAJA_CONSUMER_SECRET=
+DARAJA_SHORTCODE=174379
+DARAJA_PASSKEY=
+DARAJA_CALLBACK_URL=
+
+# --- Daraja Phase 2 (B2C, Reversal, Bill Manager, Balance, Status) ---
+DARAJA_INITIATOR_NAME=
+DARAJA_SECURITY_CREDENTIAL=
+DARAJA_RESULT_URL=
+DARAJA_TIMEOUT_URL=
+DARAJA_B2C_COMMAND_ID=BusinessPayment
+DARAJA_BILL_MANAGER_ENDPOINT=
+DARAJA_IDENTIFIER_TYPE=4
+
+# --- Paystack ---
+PAYSTACK_SECRET_KEY=
+PAYSTACK_WEBHOOK_SECRET=
