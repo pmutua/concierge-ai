@@ -1,7 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
+
+vi.mock("../ingress/middleware/auth", () => ({
+  cfAccessAuth: async (_c: unknown, next: () => Promise<void>) => next(),
+}));
+
 import {
   buildAgUiExecutionEvents,
   buildSseEventSequence,
+  copilot,
   executeCopilotRun,
   formatSseEventPayload,
   parseApprovalReply,
@@ -73,6 +79,47 @@ function createEnv(overrides?: {
   return { env, kvStore, db };
 }
 
+function createRouteEnv(overrides?: {
+  subscriberLookupRow?: Record<string, unknown> | null;
+  subscriberLookupRows?: Record<string, unknown>[];
+  pendingApproval?: string | null;
+}) {
+  const { env, kvStore, db } = createEnv({
+    subscriberLookupRow: overrides?.subscriberLookupRow,
+    subscriberLookupRows: overrides?.subscriberLookupRows,
+    pendingApproval: overrides?.pendingApproval,
+  });
+
+  const queue = {
+    send: vi.fn(async () => undefined),
+  };
+
+  const routeEnv = {
+    ...env,
+    WEBHOOK_QUEUE: queue,
+    CF_ACCESS_TEAM_DOMAIN: "team.example.com",
+    CF_ACCESS_AUD: "aud_1",
+  } as unknown as Env;
+
+  return { env: routeEnv, kvStore, db, queue };
+}
+
+function parseSseEvents(payload: string): Array<Record<string, unknown>> {
+  return payload
+    .trim()
+    .split("\n\n")
+    .filter((chunk) => chunk.startsWith("data: "))
+    .map((chunk) => JSON.parse(chunk.slice("data: ".length)) as Record<string, unknown>);
+}
+
+function createExecutionContext(): ExecutionContext {
+  return {
+    waitUntil: (_promise: Promise<unknown>) => undefined,
+    passThroughOnException: () => undefined,
+    props: {},
+  } as ExecutionContext;
+}
+
 describe("parseApprovalReply", () => {
   it("parses approve intents", () => {
     expect(parseApprovalReply("yes, approve this")).toBe("approve");
@@ -97,6 +144,100 @@ describe("formatSseEventPayload", () => {
 
     const json = payload.slice("data: ".length, -2);
     expect(JSON.parse(json)).toEqual({ type: "RUN_STARTED", runId: "run_1" });
+  });
+});
+
+describe("copilot route SSE contract", () => {
+  it("streams ordered AG-UI events for a navigation prompt", async () => {
+    const { env } = createRouteEnv();
+
+    const request = new Request("http://localhost/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "go to dashboard" }],
+        threadId: "thread_route_nav",
+        runId: "run_route_nav",
+        state: {
+          tenant: { id: "ten_1", domainId: "real-estate" },
+        },
+      }),
+    });
+
+    const response = await copilot.fetch(request, env, createExecutionContext());
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("text/event-stream");
+
+    const streamText = await response.text();
+    const events = parseSseEvents(streamText);
+    const eventTypes = events.map((event) => String(event.type));
+
+    expect(eventTypes[0]).toBe("RUN_STARTED");
+    expect(eventTypes[1]).toBe("STEP_STARTED");
+    expect(eventTypes).toContain("TOOL_CALL_START");
+    expect(eventTypes).toContain("TOOL_CALL_END");
+    expect(eventTypes).toContain("TEXT_MESSAGE_START");
+    expect(eventTypes).toContain("TEXT_MESSAGE_CONTENT");
+    expect(eventTypes).toContain("TEXT_MESSAGE_END");
+    expect(eventTypes.at(-2)).toBe("STEP_FINISHED");
+    expect(eventTypes.at(-1)).toBe("RUN_FINISHED");
+
+    const runStarted = events.find((event) => event.type === "RUN_STARTED");
+    expect(runStarted).toMatchObject({ runId: "run_route_nav" });
+
+    const toolStart = events.find((event) => event.type === "TOOL_CALL_START");
+    expect(toolStart).toMatchObject({ toolCallName: "navigateTo" });
+
+    const textContent = events.find((event) => event.type === "TEXT_MESSAGE_CONTENT");
+    expect(textContent).toBeDefined();
+  });
+
+  it("streams interrupt before text message for high-risk payment intent", async () => {
+    const { env } = createRouteEnv({
+      subscriberLookupRow: {
+        id: "sub_1",
+        phone: "+254700000001",
+      },
+    });
+
+    const request = new Request("http://localhost/run", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "send KES 12000 to +254700000001" }],
+        threadId: "thread_route_interrupt",
+        runId: "run_route_interrupt",
+        state: {
+          tenant: { id: "ten_1", domainId: "real-estate" },
+        },
+      }),
+    });
+
+    const response = await copilot.fetch(request, env, createExecutionContext());
+
+    expect(response.status).toBe(200);
+    const streamText = await response.text();
+    const events = parseSseEvents(streamText);
+
+    const interruptIndex = events.findIndex((event) => event.type === "INTERRUPT");
+    const textStartIndex = events.findIndex((event) => event.type === "TEXT_MESSAGE_START");
+
+    expect(interruptIndex).toBeGreaterThan(1);
+    expect(textStartIndex).toBeGreaterThan(interruptIndex);
+
+    const interrupt = events[interruptIndex];
+    expect(interrupt).toMatchObject({
+      type: "INTERRUPT",
+      value: {
+        type: "payment_approval",
+        amount: 12000,
+      },
+    });
   });
 });
 
