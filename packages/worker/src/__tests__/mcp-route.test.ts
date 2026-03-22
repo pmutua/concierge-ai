@@ -162,6 +162,42 @@ describe("mcp route contracts", () => {
     expect(body.transaction.currency).toBe("KES");
   });
 
+  it("returns provider contract for check_transaction when source=provider", async () => {
+    vi.spyOn(DarajaClient.prototype, "queryTransactionStatus").mockResolvedValue({
+      ok: true,
+      status: "pending",
+      transactionId: "orig_conv_1",
+      conversationId: "conv_1",
+      raw: { ResponseCode: "0" },
+    });
+
+    const response = await mcp.fetch(
+      new Request("http://localhost/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tool: "check_transaction",
+          args: { tenantId: "tenant_1", transactionId: "RXYZ123", source: "provider" },
+        }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      status: "pending",
+      transaction: {
+        transactionId: "orig_conv_1",
+        conversationId: "conv_1",
+        source: "provider",
+        requestedTransactionId: "RXYZ123",
+        raw: { ResponseCode: "0" },
+      },
+    });
+  });
+
   it("returns 400 when check_balance is missing tenantId", async () => {
     const response = await mcp.fetch(
       new Request("http://localhost/", {
@@ -208,6 +244,41 @@ describe("mcp route contracts", () => {
     expect(body.status).toBe("estimated");
     expect(body.balance.available).toBe(4200);
     expect(body.balance.transactionCount).toBe(7);
+  });
+
+  it("returns provider contract for check_balance when source=provider", async () => {
+    vi.spyOn(DarajaClient.prototype, "queryAccountBalance").mockResolvedValue({
+      ok: true,
+      status: "pending",
+      transactionId: "bal_orig_1",
+      conversationId: "bal_conv_1",
+      raw: { ResponseCode: "0" },
+    });
+
+    const response = await mcp.fetch(
+      new Request("http://localhost/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tool: "check_balance",
+          args: { tenantId: "tenant_1", source: "provider" },
+        }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      status: "pending",
+      balance: {
+        transactionId: "bal_orig_1",
+        conversationId: "bal_conv_1",
+        source: "provider",
+        raw: { ResponseCode: "0" },
+      },
+    });
   });
 
   it("returns partial summary for bulk_payroll with mixed recipient validity", async () => {

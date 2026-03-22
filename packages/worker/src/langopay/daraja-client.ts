@@ -85,6 +85,39 @@ export interface DarajaInvoiceResult {
   raw?: Record<string, unknown>;
 }
 
+export interface DarajaAccountBalanceRequest {
+  tenantId: string;
+  partyA?: string;
+  remarks?: string;
+}
+
+export interface DarajaAccountBalanceResult {
+  ok: boolean;
+  transactionId?: string;
+  conversationId?: string;
+  status?: string;
+  error?: string;
+  raw?: Record<string, unknown>;
+}
+
+export interface DarajaTransactionStatusRequest {
+  tenantId: string;
+  transactionId: string;
+  partyA?: string;
+  identifierType?: string;
+  remarks?: string;
+  occasion?: string;
+}
+
+export interface DarajaTransactionStatusResult {
+  ok: boolean;
+  transactionId?: string;
+  conversationId?: string;
+  status?: string;
+  error?: string;
+  raw?: Record<string, unknown>;
+}
+
 interface DarajaTokenResponse {
   access_token?: string;
   expires_in?: string;
@@ -126,6 +159,22 @@ interface DarajaReversalResponse {
 interface DarajaInvoiceResponse {
   InvoiceId?: string;
   InvoiceNumber?: string;
+  ResponseCode?: string;
+  ResponseDescription?: string;
+  errorMessage?: string;
+}
+
+interface DarajaAccountBalanceResponse {
+  ConversationID?: string;
+  OriginatorConversationID?: string;
+  ResponseCode?: string;
+  ResponseDescription?: string;
+  errorMessage?: string;
+}
+
+interface DarajaTransactionStatusResponse {
+  ConversationID?: string;
+  OriginatorConversationID?: string;
   ResponseCode?: string;
   ResponseDescription?: string;
   errorMessage?: string;
@@ -427,6 +476,112 @@ export class DarajaClient {
       ok: true,
       invoiceId: data.InvoiceId ?? data.InvoiceNumber,
       status: "queued",
+      raw: data as Record<string, unknown>,
+    };
+  }
+
+  async queryAccountBalance(
+    params: DarajaAccountBalanceRequest,
+    env: Env,
+  ): Promise<DarajaAccountBalanceResult> {
+    const missing = this.getMissingB2CConfig(env);
+    if (missing.length > 0) {
+      return { ok: false, error: `Daraja account balance config missing: ${missing.join(", ")}` };
+    }
+
+    const token = await this.getAccessToken(env);
+    if (!token) {
+      return { ok: false, error: "Daraja token request failed" };
+    }
+
+    const payload = {
+      Initiator: env.DARAJA_INITIATOR_NAME!,
+      SecurityCredential: env.DARAJA_SECURITY_CREDENTIAL!,
+      CommandID: "AccountBalance",
+      PartyA: params.partyA ?? env.DARAJA_SHORTCODE,
+      IdentifierType: env.DARAJA_IDENTIFIER_TYPE ?? "4",
+      Remarks: (params.remarks ?? `Balance query for ${params.tenantId}`).slice(0, 100),
+      QueueTimeOutURL: env.DARAJA_TIMEOUT_URL ?? env.DARAJA_CALLBACK_URL,
+      ResultURL: env.DARAJA_RESULT_URL ?? env.DARAJA_CALLBACK_URL,
+    };
+
+    const res = await fetch(`${env.DARAJA_BASE_URL}/mpesa/accountbalance/v1/query`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = (await this.readJson(res)) as DarajaAccountBalanceResponse;
+    if (!res.ok || data.ResponseCode !== "0") {
+      return {
+        ok: false,
+        error: data.errorMessage ?? data.ResponseDescription ?? "Daraja account balance query failed",
+        raw: data as Record<string, unknown>,
+      };
+    }
+
+    return {
+      ok: true,
+      transactionId: data.OriginatorConversationID,
+      conversationId: data.ConversationID,
+      status: "pending",
+      raw: data as Record<string, unknown>,
+    };
+  }
+
+  async queryTransactionStatus(
+    params: DarajaTransactionStatusRequest,
+    env: Env,
+  ): Promise<DarajaTransactionStatusResult> {
+    const missing = this.getMissingB2CConfig(env);
+    if (missing.length > 0) {
+      return { ok: false, error: `Daraja transaction status config missing: ${missing.join(", ")}` };
+    }
+
+    const token = await this.getAccessToken(env);
+    if (!token) {
+      return { ok: false, error: "Daraja token request failed" };
+    }
+
+    const payload = {
+      Initiator: env.DARAJA_INITIATOR_NAME!,
+      SecurityCredential: env.DARAJA_SECURITY_CREDENTIAL!,
+      CommandID: "TransactionStatusQuery",
+      TransactionID: params.transactionId,
+      PartyA: params.partyA ?? env.DARAJA_SHORTCODE,
+      IdentifierType: params.identifierType ?? env.DARAJA_IDENTIFIER_TYPE ?? "4",
+      ResultURL: env.DARAJA_RESULT_URL ?? env.DARAJA_CALLBACK_URL,
+      QueueTimeOutURL: env.DARAJA_TIMEOUT_URL ?? env.DARAJA_CALLBACK_URL,
+      Remarks: (params.remarks ?? "Transaction status query").slice(0, 100),
+      Occasion: (params.occasion ?? "status").slice(0, 100),
+    };
+
+    const res = await fetch(`${env.DARAJA_BASE_URL}/mpesa/transactionstatus/v1/query`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = (await this.readJson(res)) as DarajaTransactionStatusResponse;
+    if (!res.ok || data.ResponseCode !== "0") {
+      return {
+        ok: false,
+        error: data.errorMessage ?? data.ResponseDescription ?? "Daraja transaction status query failed",
+        raw: data as Record<string, unknown>,
+      };
+    }
+
+    return {
+      ok: true,
+      transactionId: data.OriginatorConversationID,
+      conversationId: data.ConversationID,
+      status: "pending",
       raw: data as Record<string, unknown>,
     };
   }

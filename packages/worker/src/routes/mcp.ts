@@ -71,9 +71,41 @@ mcp.post("/", mcpBearerAuth, paymentRateLimit, async (c) => {
     const tenantId = String(args.tenantId ?? "");
     const transactionId = String(args.transactionId ?? "");
     const intentId = String(args.intentId ?? "");
+    const source = String(args.source ?? "db").toLowerCase();
 
     if (!tenantId || (!transactionId && !intentId)) {
       return errorResponse("tenantId and transactionId or intentId are required", 400);
+    }
+
+    if (source === "provider") {
+      const providerTxnId = transactionId || intentId;
+      const providerResult = await daraja.queryTransactionStatus(
+        {
+          tenantId,
+          transactionId: providerTxnId,
+          partyA: String(args.partyA ?? "").trim() || undefined,
+          identifierType: String(args.identifierType ?? "").trim() || undefined,
+          remarks: String(args.remarks ?? "").trim() || undefined,
+          occasion: String(args.occasion ?? "").trim() || undefined,
+        },
+        c.env,
+      );
+
+      if (!providerResult.ok) {
+        return c.json({ ok: false, status: "failed", error: providerResult.error, raw: providerResult.raw }, 502);
+      }
+
+      return c.json({
+        ok: true,
+        status: providerResult.status ?? "pending",
+        transaction: {
+          transactionId: providerResult.transactionId,
+          conversationId: providerResult.conversationId,
+          source: "provider",
+          requestedTransactionId: providerTxnId,
+          raw: providerResult.raw,
+        },
+      });
     }
 
     const row = await c.env.PLATFORM_DB.prepare(
@@ -122,8 +154,35 @@ mcp.post("/", mcpBearerAuth, paymentRateLimit, async (c) => {
 
   if (tool === "check_balance") {
     const tenantId = String(args.tenantId ?? "");
+    const source = String(args.source ?? "db").toLowerCase();
     if (!tenantId) {
       return errorResponse("tenantId is required", 400);
+    }
+
+    if (source === "provider") {
+      const providerResult = await daraja.queryAccountBalance(
+        {
+          tenantId,
+          partyA: String(args.partyA ?? "").trim() || undefined,
+          remarks: String(args.remarks ?? "").trim() || undefined,
+        },
+        c.env,
+      );
+
+      if (!providerResult.ok) {
+        return c.json({ ok: false, status: "failed", error: providerResult.error, raw: providerResult.raw }, 502);
+      }
+
+      return c.json({
+        ok: true,
+        status: providerResult.status ?? "pending",
+        balance: {
+          transactionId: providerResult.transactionId,
+          conversationId: providerResult.conversationId,
+          source: "provider",
+          raw: providerResult.raw,
+        },
+      });
     }
 
     const month = await c.env.PLATFORM_DB.prepare(

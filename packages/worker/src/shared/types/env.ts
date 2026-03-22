@@ -49,4 +49,5 @@ export interface Env {
   DARAJA_TIMEOUT_URL?: string;
   DARAJA_B2C_COMMAND_ID?: string;
   DARAJA_BILL_MANAGER_ENDPOINT?: string;
+  DARAJA_IDENTIFIER_TYPE?: string;
 }
