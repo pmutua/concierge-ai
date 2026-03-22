@@ -31,11 +31,17 @@ const OPERATION_SCOPES: Record<string, string> = {
   // A2A skills
   "stk-push": "payment:write",
   b2c: "payment:write",
+  reversal: "payment:write",
+  "bill-manager": "payment:write",
+  bill_manager: "payment:write",
   balance: "payment:read",
   status: "payment:read",
   // MCP tools
   send_mpesa: "payment:write",
   pay_bill: "payment:write",
+  b2c_disburse: "payment:write",
+  reverse_transaction: "payment:write",
+  send_invoice: "payment:write",
   check_balance: "payment:read",
   check_transaction: "payment:read",
   bulk_payroll: "payment:write",

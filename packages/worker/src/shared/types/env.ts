@@ -43,4 +43,10 @@ export interface Env {
   DARAJA_SHORTCODE: string;
   DARAJA_PASSKEY: string;
   DARAJA_CALLBACK_URL: string;
+  DARAJA_INITIATOR_NAME?: string;
+  DARAJA_SECURITY_CREDENTIAL?: string;
+  DARAJA_RESULT_URL?: string;
+  DARAJA_TIMEOUT_URL?: string;
+  DARAJA_B2C_COMMAND_ID?: string;
+  DARAJA_BILL_MANAGER_ENDPOINT?: string;
 }

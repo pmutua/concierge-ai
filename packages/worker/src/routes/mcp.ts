@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Env } from "../shared/types/index";
 import { PaymentOrchestrator } from "../langopay/payment-orchestrator";
+import { DarajaClient } from "../langopay/daraja-client";
 import { errorResponse, log } from "../shared/utils/index";
 import { mcpBearerAuth } from "../ingress/middleware/a2a-auth";
 import { paymentRateLimit } from "../ingress/middleware/rate-limit";
@@ -14,7 +15,10 @@ mcp.get("/", (c) => {
       { id: "pay_bill", name: "Pay Bill", description: "Pay a bill via M-Pesa" },
       { id: "check_balance", name: "Check Balance", description: "Query M-Pesa balance" },
       { id: "check_transaction", name: "Check Transaction", description: "Query M-Pesa transaction status" },
+      { id: "b2c_disburse", name: "B2C Disburse", description: "Send funds from business wallet to subscriber" },
       { id: "bulk_payroll", name: "Bulk Payroll", description: "Batch B2C disbursement" },
+      { id: "reverse_transaction", name: "Reverse Transaction", description: "Request reversal for an M-Pesa transaction" },
+      { id: "send_invoice", name: "Send Invoice", description: "Create and deliver a Bill Manager invoice" },
     ],
   });
 });
@@ -23,6 +27,7 @@ mcp.post("/", mcpBearerAuth, paymentRateLimit, async (c) => {
   const body = (await c.req.json()) as { tool?: string; args?: Record<string, unknown> };
   const tool = body.tool ?? "";
   const args = body.args ?? {};
+  const daraja = new DarajaClient();
 
   if (tool === "send_mpesa" || tool === "pay_bill") {
     const tenantId = String(args.tenantId ?? "");
@@ -159,7 +164,6 @@ mcp.post("/", mcpBearerAuth, paymentRateLimit, async (c) => {
       return errorResponse("tenantId, domainId and recipients[] are required", 400);
     }
 
-    const orchestrator = new PaymentOrchestrator(c.env);
     const results: Array<Record<string, unknown>> = [];
 
     for (const [index, recipient] of recipients.entries()) {
@@ -178,22 +182,23 @@ mcp.post("/", mcpBearerAuth, paymentRateLimit, async (c) => {
         continue;
       }
 
-      const result = await orchestrator.initiateStkPush({
-        tenantId,
-        subscriberId,
-        domainId,
-        amount,
-        currency: String(recipient.currency ?? "KES"),
-        description,
-        phone,
-        workflowId: `${workflowId}_${index + 1}`,
-      });
+      const result = await daraja.b2cDisburse(
+        {
+          tenantId,
+          subscriberPhone: phone,
+          amount,
+          description,
+          reference: `${workflowId}_${index + 1}`,
+          commandId: String(recipient.commandId ?? "BusinessPayment"),
+          occasion: String(recipient.occasion ?? "bulk-payroll"),
+        },
+        c.env,
+      );
 
       results.push({
         ok: result.ok,
         index,
         subscriberId,
-        intentId: result.intentId,
         transactionId: result.transactionId,
         status: result.status,
         error: result.error,
@@ -210,6 +215,115 @@ mcp.post("/", mcpBearerAuth, paymentRateLimit, async (c) => {
         failed: results.length - okCount,
       },
       results,
+    });
+  }
+
+  if (tool === "b2c_disburse") {
+    const tenantId = String(args.tenantId ?? "");
+    const phone = String(args.phone ?? args.subscriberPhone ?? "");
+    const amount = Number(args.amount ?? 0);
+    const description = String(args.description ?? "B2C disbursement");
+
+    if (!tenantId || !phone || !Number.isFinite(amount) || amount <= 0) {
+      return errorResponse("tenantId, phone and amount are required", 400);
+    }
+
+    const result = await daraja.b2cDisburse(
+      {
+        tenantId,
+        subscriberPhone: phone,
+        amount,
+        description,
+        reference: String(args.reference ?? `b2c_${crypto.randomUUID().slice(0, 8)}`),
+        commandId: String(args.commandId ?? "BusinessPayment"),
+        occasion: String(args.occasion ?? description),
+      },
+      c.env,
+    );
+
+    if (!result.ok) {
+      return c.json({ ok: false, status: "failed", error: result.error, raw: result.raw }, 502);
+    }
+
+    return c.json({
+      ok: true,
+      status: result.status ?? "pending",
+      transactionId: result.transactionId,
+      conversationId: result.conversationId,
+    });
+  }
+
+  if (tool === "reverse_transaction") {
+    const tenantId = String(args.tenantId ?? "");
+    const transactionId = String(args.transactionId ?? "");
+    const receiverParty = String(args.receiverParty ?? "").trim();
+
+    if (!tenantId || !transactionId) {
+      return errorResponse("tenantId and transactionId are required", 400);
+    }
+
+    const result = await daraja.reverseTransaction(
+      {
+        tenantId,
+        transactionId,
+        amount: Number(args.amount ?? 0),
+        remarks: String(args.remarks ?? "MCP reversal request"),
+        occasion: String(args.occasion ?? "reversal"),
+        receiverParty: receiverParty.length > 0 ? receiverParty : undefined,
+      },
+      c.env,
+    );
+
+    if (!result.ok) {
+      return c.json({ ok: false, status: "failed", error: result.error, raw: result.raw }, 502);
+    }
+
+    return c.json({
+      ok: true,
+      status: result.status ?? "pending",
+      reversalId: result.reversalId,
+      conversationId: result.conversationId,
+    });
+  }
+
+  if (tool === "send_invoice") {
+    const tenantId = String(args.tenantId ?? "");
+    const customerName = String(args.customerName ?? "");
+    const customerPhone = String(args.customerPhone ?? args.phone ?? "");
+    const customerEmail = String(args.customerEmail ?? "").trim();
+    const dueDate = String(args.dueDate ?? "").trim();
+    const amount = Number(args.amount ?? 0);
+    const description = String(args.description ?? "M-Pesa invoice");
+    const externalReference = String(args.externalReference ?? `inv_${crypto.randomUUID().slice(0, 8)}`);
+
+    if (!tenantId || !customerName || !customerPhone || !Number.isFinite(amount) || amount <= 0) {
+      return errorResponse("tenantId, customerName, customerPhone and amount are required", 400);
+    }
+
+    const result = await daraja.createInvoice(
+      {
+        tenantId,
+        externalReference,
+        customerName,
+        customerPhone,
+        amount,
+        description,
+        dueDate: dueDate.length > 0 ? dueDate : undefined,
+        customerEmail: customerEmail.length > 0 ? customerEmail : undefined,
+        sendSms: Boolean(args.sendSms ?? true),
+        sendEmail: Boolean(args.sendEmail ?? customerEmail.length > 0),
+      },
+      c.env,
+    );
+
+    if (!result.ok) {
+      return c.json({ ok: false, status: "failed", error: result.error, raw: result.raw }, 502);
+    }
+
+    return c.json({
+      ok: true,
+      status: result.status ?? "queued",
+      invoiceId: result.invoiceId,
     });
   }
 

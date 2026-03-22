@@ -40,6 +40,16 @@ export const LANGOPAY_AGENT_CARD: A2AAgentCard = {
       description: "Send money from business to customer M-Pesa account",
     },
     {
+      id: "reversal",
+      name: "Transaction Reversal",
+      description: "Reverse an erroneous M-Pesa transaction",
+    },
+    {
+      id: "bill-manager",
+      name: "Bill Manager Invoice",
+      description: "Create and send an invoice using Daraja Bill Manager",
+    },
+    {
       id: "balance",
       name: "Balance Inquiry",
       description: "Check M-Pesa business account balance",

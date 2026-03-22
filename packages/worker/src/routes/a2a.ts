@@ -7,6 +7,7 @@ import type { Env } from "../shared/types/index";
 import { log } from "../shared/utils/index";
 import { LANGOPAY_AGENT_CARD, langoPayA2AClient } from "../langopay/a2a-client";
 import { PaymentOrchestrator } from "../langopay/payment-orchestrator";
+import { DarajaClient } from "../langopay/daraja-client";
 import {
   a2aBearerAuth,
   checkOperationScope,
@@ -77,6 +78,7 @@ a2a.post("/a2a", a2aBearerAuth, async (c) => {
 
   // Enforce tenant_id from JWT — never trust request body
   const tenantId = claims.tenant_id;
+  const daraja = new DarajaClient();
 
   if (skill === "status" || skill === "check_transaction") {
     const transactionId = String(
@@ -118,6 +120,176 @@ a2a.post("/a2a", a2aBearerAuth, async (c) => {
                   ok: statusResult.status !== "not_found",
                   status: statusResult.status,
                   details: statusResult.details,
+                }),
+              },
+            ],
+          },
+        },
+      },
+    });
+  }
+
+  if (skill === "b2c") {
+    const phone = String(paymentArgs.phone ?? paymentArgs.subscriberPhone ?? "");
+    const amount = Number(paymentArgs.amount ?? 0);
+    const description = String(paymentArgs.description ?? "A2A B2C disbursement");
+
+    if (!phone || !Number.isFinite(amount) || amount <= 0) {
+      return c.json(
+        {
+          jsonrpc: "2.0",
+          id: body.id,
+          error: { code: -32602, message: "Missing required B2C parameters" },
+        },
+        400,
+      );
+    }
+
+    const result = await daraja.b2cDisburse(
+      {
+        tenantId,
+        subscriberPhone: phone,
+        amount,
+        description,
+        commandId: String(paymentArgs.commandId ?? "BusinessPayment"),
+        occasion: String(paymentArgs.occasion ?? description),
+        reference: String(paymentArgs.reference ?? `a2a_b2c_${crypto.randomUUID().slice(0, 8)}`),
+      },
+      c.env,
+    );
+
+    return c.json({
+      jsonrpc: "2.0",
+      id: body.id,
+      result: {
+        id: params?.id ?? body.id,
+        status: {
+          state: result.ok ? "working" : "failed",
+          message: {
+            role: "agent",
+            parts: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  ok: result.ok,
+                  status: result.status ?? (result.ok ? "pending" : "failed"),
+                  transactionId: result.transactionId,
+                  conversationId: result.conversationId,
+                  error: result.error,
+                }),
+              },
+            ],
+          },
+        },
+      },
+    });
+  }
+
+  if (skill === "reversal") {
+    const transactionId = String(paymentArgs.transactionId ?? paymentArgs.checkoutRequestId ?? "");
+    if (!transactionId) {
+      return c.json(
+        {
+          jsonrpc: "2.0",
+          id: body.id,
+          error: { code: -32602, message: "Missing transactionId for reversal" },
+        },
+        400,
+      );
+    }
+
+    const receiverParty = String(paymentArgs.receiverParty ?? "").trim();
+    const result = await daraja.reverseTransaction(
+      {
+        tenantId,
+        transactionId,
+        amount: Number(paymentArgs.amount ?? 0),
+        remarks: String(paymentArgs.remarks ?? "A2A reversal request"),
+        occasion: String(paymentArgs.occasion ?? "reversal"),
+        receiverParty: receiverParty.length > 0 ? receiverParty : undefined,
+      },
+      c.env,
+    );
+
+    return c.json({
+      jsonrpc: "2.0",
+      id: body.id,
+      result: {
+        id: params?.id ?? body.id,
+        status: {
+          state: result.ok ? "working" : "failed",
+          message: {
+            role: "agent",
+            parts: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  ok: result.ok,
+                  status: result.status ?? (result.ok ? "pending" : "failed"),
+                  reversalId: result.reversalId,
+                  conversationId: result.conversationId,
+                  error: result.error,
+                }),
+              },
+            ],
+          },
+        },
+      },
+    });
+  }
+
+  if (skill === "bill-manager" || skill === "bill_manager") {
+    const customerName = String(paymentArgs.customerName ?? "");
+    const customerPhone = String(paymentArgs.customerPhone ?? paymentArgs.phone ?? "");
+    const customerEmail = String(paymentArgs.customerEmail ?? "").trim();
+    const dueDate = String(paymentArgs.dueDate ?? "").trim();
+    const amount = Number(paymentArgs.amount ?? 0);
+    const description = String(paymentArgs.description ?? "A2A invoice");
+
+    if (!customerName || !customerPhone || !Number.isFinite(amount) || amount <= 0) {
+      return c.json(
+        {
+          jsonrpc: "2.0",
+          id: body.id,
+          error: { code: -32602, message: "Missing invoice parameters" },
+        },
+        400,
+      );
+    }
+
+    const result = await daraja.createInvoice(
+      {
+        tenantId,
+        externalReference: String(paymentArgs.externalReference ?? `inv_${crypto.randomUUID().slice(0, 8)}`),
+        customerName,
+        customerPhone,
+        amount,
+        description,
+        dueDate: dueDate.length > 0 ? dueDate : undefined,
+        customerEmail: customerEmail.length > 0 ? customerEmail : undefined,
+        sendSms: Boolean(paymentArgs.sendSms ?? true),
+        sendEmail: Boolean(paymentArgs.sendEmail ?? customerEmail.length > 0),
+      },
+      c.env,
+    );
+
+    return c.json({
+      jsonrpc: "2.0",
+      id: body.id,
+      result: {
+        id: params?.id ?? body.id,
+        status: {
+          state: result.ok ? "working" : "failed",
+          message: {
+            role: "agent",
+            parts: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  ok: result.ok,
+                  status: result.status ?? (result.ok ? "queued" : "failed"),
+                  invoiceId: result.invoiceId,
+                  error: result.error,
                 }),
               },
             ],

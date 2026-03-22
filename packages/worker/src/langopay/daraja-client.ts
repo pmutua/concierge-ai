@@ -27,6 +27,64 @@ export interface DarajaStkQueryResult {
   raw?: Record<string, unknown>;
 }
 
+export interface DarajaB2CRequest {
+  tenantId: string;
+  subscriberPhone: string;
+  amount: number;
+  description: string;
+  commandId?: string;
+  occasion?: string;
+  reference?: string;
+}
+
+export interface DarajaB2CResult {
+  ok: boolean;
+  transactionId?: string;
+  conversationId?: string;
+  status?: string;
+  error?: string;
+  raw?: Record<string, unknown>;
+}
+
+export interface DarajaReversalRequest {
+  tenantId: string;
+  transactionId: string;
+  amount?: number;
+  remarks?: string;
+  occasion?: string;
+  receiverParty?: string;
+}
+
+export interface DarajaReversalResult {
+  ok: boolean;
+  reversalId?: string;
+  conversationId?: string;
+  status?: string;
+  error?: string;
+  raw?: Record<string, unknown>;
+}
+
+export interface DarajaInvoiceRequest {
+  tenantId: string;
+  externalReference: string;
+  customerName: string;
+  customerPhone: string;
+  amount: number;
+  description: string;
+  dueDate?: string;
+  customerEmail?: string;
+  sendSms?: boolean;
+  sendEmail?: boolean;
+}
+
+export interface DarajaInvoiceResult {
+  ok: boolean;
+  invoiceId?: string;
+  status?: string;
+  error?: string;
+  raw?: Record<string, unknown>;
+}
+
 interface DarajaTokenResponse {
   access_token?: string;
   expires_in?: string;
@@ -47,6 +105,30 @@ interface DarajaStkQueryResponse {
   errorMessage?: string;
   ResultCode?: number;
   ResultDesc?: string;
+}
+
+interface DarajaB2CResponse {
+  ConversationID?: string;
+  OriginatorConversationID?: string;
+  ResponseCode?: string;
+  ResponseDescription?: string;
+  errorMessage?: string;
+}
+
+interface DarajaReversalResponse {
+  ConversationID?: string;
+  OriginatorConversationID?: string;
+  ResponseCode?: string;
+  ResponseDescription?: string;
+  errorMessage?: string;
+}
+
+interface DarajaInvoiceResponse {
+  InvoiceId?: string;
+  InvoiceNumber?: string;
+  ResponseCode?: string;
+  ResponseDescription?: string;
+  errorMessage?: string;
 }
 
 export class DarajaClient {
@@ -193,6 +275,162 @@ export class DarajaClient {
     };
   }
 
+  async b2cDisburse(params: DarajaB2CRequest, env: Env): Promise<DarajaB2CResult> {
+    const missing = this.getMissingB2CConfig(env);
+    if (missing.length > 0) {
+      return { ok: false, error: `Daraja B2C config missing: ${missing.join(", ")}` };
+    }
+
+    const token = await this.getAccessToken(env);
+    if (!token) {
+      return { ok: false, error: "Daraja token request failed" };
+    }
+
+    const payload = {
+      OriginatorConversationID: params.reference ?? `b2c_${Date.now()}`,
+      InitiatorName: env.DARAJA_INITIATOR_NAME!,
+      SecurityCredential: env.DARAJA_SECURITY_CREDENTIAL!,
+      CommandID: params.commandId ?? env.DARAJA_B2C_COMMAND_ID ?? "BusinessPayment",
+      Amount: Math.max(1, Math.floor(params.amount)),
+      PartyA: env.DARAJA_SHORTCODE,
+      PartyB: this.formatMsisdn(params.subscriberPhone),
+      Remarks: params.description.slice(0, 100),
+      QueueTimeOutURL: env.DARAJA_TIMEOUT_URL ?? env.DARAJA_CALLBACK_URL,
+      ResultURL: env.DARAJA_RESULT_URL ?? env.DARAJA_CALLBACK_URL,
+      Occasion: (params.occasion ?? params.description).slice(0, 100),
+    };
+
+    const res = await fetch(`${env.DARAJA_BASE_URL}/mpesa/b2c/v3/paymentrequest`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = (await this.readJson(res)) as DarajaB2CResponse;
+    if (!res.ok || data.ResponseCode !== "0") {
+      return {
+        ok: false,
+        error: data.errorMessage ?? data.ResponseDescription ?? "Daraja B2C disbursement failed",
+        raw: data as Record<string, unknown>,
+      };
+    }
+
+    return {
+      ok: true,
+      transactionId: data.OriginatorConversationID,
+      conversationId: data.ConversationID,
+      status: "pending",
+      raw: data as Record<string, unknown>,
+    };
+  }
+
+  async reverseTransaction(params: DarajaReversalRequest, env: Env): Promise<DarajaReversalResult> {
+    const missing = this.getMissingB2CConfig(env);
+    if (missing.length > 0) {
+      return { ok: false, error: `Daraja reversal config missing: ${missing.join(", ")}` };
+    }
+
+    const token = await this.getAccessToken(env);
+    if (!token) {
+      return { ok: false, error: "Daraja token request failed" };
+    }
+
+    const payload = {
+      Initiator: env.DARAJA_INITIATOR_NAME!,
+      SecurityCredential: env.DARAJA_SECURITY_CREDENTIAL!,
+      CommandID: "TransactionReversal",
+      TransactionID: params.transactionId,
+      Amount: Math.max(0, Math.floor(params.amount ?? 0)),
+      ReceiverParty: params.receiverParty ?? env.DARAJA_SHORTCODE,
+      RecieverIdentifierType: "11",
+      ResultURL: env.DARAJA_RESULT_URL ?? env.DARAJA_CALLBACK_URL,
+      QueueTimeOutURL: env.DARAJA_TIMEOUT_URL ?? env.DARAJA_CALLBACK_URL,
+      Remarks: (params.remarks ?? "Transaction reversal").slice(0, 100),
+      Occasion: (params.occasion ?? "reversal").slice(0, 100),
+    };
+
+    const res = await fetch(`${env.DARAJA_BASE_URL}/mpesa/reversal/v1/request`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = (await this.readJson(res)) as DarajaReversalResponse;
+    if (!res.ok || data.ResponseCode !== "0") {
+      return {
+        ok: false,
+        error: data.errorMessage ?? data.ResponseDescription ?? "Daraja reversal failed",
+        raw: data as Record<string, unknown>,
+      };
+    }
+
+    return {
+      ok: true,
+      reversalId: data.OriginatorConversationID,
+      conversationId: data.ConversationID,
+      status: "pending",
+      raw: data as Record<string, unknown>,
+    };
+  }
+
+  async createInvoice(params: DarajaInvoiceRequest, env: Env): Promise<DarajaInvoiceResult> {
+    const missing = this.getMissingInvoiceConfig(env);
+    if (missing.length > 0) {
+      return { ok: false, error: `Daraja Bill Manager config missing: ${missing.join(", ")}` };
+    }
+
+    const token = await this.getAccessToken(env);
+    if (!token) {
+      return { ok: false, error: "Daraja token request failed" };
+    }
+
+    const endpoint = env.DARAJA_BILL_MANAGER_ENDPOINT ?? "/mpesa/billmanager/v1/single-invoicing";
+    const payload = {
+      externalReference: params.externalReference,
+      invoiceName: params.description.slice(0, 100),
+      dueDate: params.dueDate,
+      amount: Math.max(1, Math.floor(params.amount)),
+      billedFullName: params.customerName,
+      billedPhoneNumber: this.formatMsisdn(params.customerPhone),
+      billedEmail: params.customerEmail,
+      accountReference: params.tenantId,
+      sendSms: params.sendSms ?? true,
+      sendEmail: params.sendEmail ?? Boolean(params.customerEmail),
+      description: params.description.slice(0, 255),
+    };
+
+    const res = await fetch(`${env.DARAJA_BASE_URL}${endpoint}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = (await this.readJson(res)) as DarajaInvoiceResponse;
+    if (!res.ok || (data.ResponseCode && data.ResponseCode !== "0")) {
+      return {
+        ok: false,
+        error: data.errorMessage ?? data.ResponseDescription ?? "Daraja Bill Manager invoice failed",
+        raw: data as Record<string, unknown>,
+      };
+    }
+
+    return {
+      ok: true,
+      invoiceId: data.InvoiceId ?? data.InvoiceNumber,
+      status: "queued",
+      raw: data as Record<string, unknown>,
+    };
+  }
+
   private async getAccessToken(env: Env): Promise<string | null> {
     const auth = btoa(`${env.DARAJA_CONSUMER_KEY}:${env.DARAJA_CONSUMER_SECRET}`);
     const res = await fetch(`${env.DARAJA_BASE_URL}/oauth/v1/generate?grant_type=client_credentials`, {
@@ -208,6 +446,38 @@ export class DarajaClient {
 
     const data = (await res.json()) as DarajaTokenResponse;
     return data.access_token ?? null;
+  }
+
+  private getMissingB2CConfig(env: Env): string[] {
+    const required: Array<keyof Env> = [
+      "DARAJA_BASE_URL",
+      "DARAJA_CONSUMER_KEY",
+      "DARAJA_CONSUMER_SECRET",
+      "DARAJA_SHORTCODE",
+      "DARAJA_CALLBACK_URL",
+      "DARAJA_INITIATOR_NAME",
+      "DARAJA_SECURITY_CREDENTIAL",
+    ];
+
+    return required.filter((key) => !env[key] || String(env[key]).trim().length === 0).map(String);
+  }
+
+  private getMissingInvoiceConfig(env: Env): string[] {
+    const required: Array<keyof Env> = [
+      "DARAJA_BASE_URL",
+      "DARAJA_CONSUMER_KEY",
+      "DARAJA_CONSUMER_SECRET",
+    ];
+
+    return required.filter((key) => !env[key] || String(env[key]).trim().length === 0).map(String);
+  }
+
+  private async readJson(res: Response): Promise<Record<string, unknown>> {
+    try {
+      return (await res.json()) as Record<string, unknown>;
+    } catch {
+      return {};
+    }
   }
 
   private formatTimestamp(date: Date): string {

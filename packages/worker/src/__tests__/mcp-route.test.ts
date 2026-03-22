@@ -9,7 +9,7 @@ vi.mock("../ingress/middleware/rate-limit", () => ({
 }));
 
 import { mcp } from "../routes/mcp";
-import { PaymentOrchestrator } from "../langopay/payment-orchestrator";
+import { DarajaClient } from "../langopay/daraja-client";
 import type { Env } from "../shared/types";
 
 function createExecutionContext(): ExecutionContext {
@@ -67,7 +67,10 @@ describe("mcp route contracts", () => {
       "pay_bill",
       "check_balance",
       "check_transaction",
+      "b2c_disburse",
       "bulk_payroll",
+      "reverse_transaction",
+      "send_invoice",
     ]);
   });
 
@@ -208,9 +211,12 @@ describe("mcp route contracts", () => {
   });
 
   it("returns partial summary for bulk_payroll with mixed recipient validity", async () => {
-    const initiateSpy = vi
-      .spyOn(PaymentOrchestrator.prototype, "initiateStkPush")
-      .mockResolvedValue({ ok: true, status: "pending", intentId: "pay_1", transactionId: "chk_1" });
+    const b2cSpy = vi.spyOn(DarajaClient.prototype, "b2cDisburse").mockResolvedValue({
+      ok: true,
+      status: "pending",
+      transactionId: "b2c_ref_1",
+      conversationId: "conv_1",
+    });
 
     const response = await mcp.fetch(
       new Request("http://localhost/", {
@@ -242,6 +248,123 @@ describe("mcp route contracts", () => {
     expect(body.ok).toBe(false);
     expect(body.status).toBe("partial");
     expect(body.summary).toEqual({ totalRecipients: 2, successful: 1, failed: 1 });
-    expect(initiateSpy).toHaveBeenCalledTimes(1);
+    expect(b2cSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns 400 for b2c_disburse with missing required fields", async () => {
+    const response = await mcp.fetch(
+      new Request("http://localhost/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tool: "b2c_disburse", args: { tenantId: "tenant_1" } }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "tenantId, phone and amount are required" });
+  });
+
+  it("returns b2c_disburse success contract", async () => {
+    vi.spyOn(DarajaClient.prototype, "b2cDisburse").mockResolvedValue({
+      ok: true,
+      status: "pending",
+      transactionId: "b2c_ref_123",
+      conversationId: "conv_123",
+    });
+
+    const response = await mcp.fetch(
+      new Request("http://localhost/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tool: "b2c_disburse",
+          args: {
+            tenantId: "tenant_1",
+            phone: "+254700000001",
+            amount: 1500,
+            description: "Payroll payout",
+          },
+        }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      status: "pending",
+      transactionId: "b2c_ref_123",
+      conversationId: "conv_123",
+    });
+  });
+
+  it("returns reverse_transaction success contract", async () => {
+    vi.spyOn(DarajaClient.prototype, "reverseTransaction").mockResolvedValue({
+      ok: true,
+      status: "pending",
+      reversalId: "rev_001",
+      conversationId: "conv_777",
+    });
+
+    const response = await mcp.fetch(
+      new Request("http://localhost/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tool: "reverse_transaction",
+          args: {
+            tenantId: "tenant_1",
+            transactionId: "RXYZ123",
+          },
+        }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      status: "pending",
+      reversalId: "rev_001",
+      conversationId: "conv_777",
+    });
+  });
+
+  it("returns send_invoice success contract", async () => {
+    vi.spyOn(DarajaClient.prototype, "createInvoice").mockResolvedValue({
+      ok: true,
+      status: "queued",
+      invoiceId: "INV_12345",
+    });
+
+    const response = await mcp.fetch(
+      new Request("http://localhost/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tool: "send_invoice",
+          args: {
+            tenantId: "tenant_1",
+            customerName: "Jane Doe",
+            customerPhone: "+254700000002",
+            amount: 2400,
+            description: "Invoice for rent",
+          },
+        }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      status: "queued",
+      invoiceId: "INV_12345",
+    });
   });
 });

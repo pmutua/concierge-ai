@@ -22,6 +22,7 @@ vi.mock("../ingress/middleware/a2a-auth", () => ({
 
 import { a2a } from "../routes/a2a";
 import { langoPayA2AClient } from "../langopay/a2a-client";
+import { DarajaClient } from "../langopay/daraja-client";
 import * as authMiddleware from "../ingress/middleware/a2a-auth";
 import type { Env } from "../shared/types";
 
@@ -229,5 +230,120 @@ describe("a2a route contracts", () => {
       id: "req_3",
       error: { code: -32600, message: "Scope 'payment:read' required" },
     });
+  });
+
+  it("handles b2c skill and returns pending contract", async () => {
+    vi.spyOn(DarajaClient.prototype, "b2cDisburse").mockResolvedValue({
+      ok: true,
+      status: "pending",
+      transactionId: "b2c_ref_7",
+      conversationId: "conv_7",
+    });
+
+    const response = await a2a.fetch(
+      new Request("https://api.example.com/a2a", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: "req_b2c",
+          params: {
+            id: "task_b2c",
+            metadata: { skill: "b2c" },
+            message: {
+              parts: [
+                {
+                  text: JSON.stringify({ phone: "+254700000010", amount: 3200, description: "Payout" }),
+                },
+              ],
+            },
+          },
+        }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      result?: { status?: { state?: string; message?: { parts?: Array<{ text?: string }> } } };
+    };
+    expect(body.result?.status?.state).toBe("working");
+    const payload = JSON.parse(body.result?.status?.message?.parts?.[0]?.text ?? "{}");
+    expect(payload).toMatchObject({ ok: true, status: "pending", transactionId: "b2c_ref_7" });
+  });
+
+  it("handles reversal skill with validation", async () => {
+    const badResponse = await a2a.fetch(
+      new Request("https://api.example.com/a2a", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: "req_rev_bad",
+          params: {
+            id: "task_rev_bad",
+            metadata: { skill: "reversal" },
+            message: {
+              parts: [{ text: JSON.stringify({}) }],
+            },
+          },
+        }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(badResponse.status).toBe(400);
+    expect(await badResponse.json()).toEqual({
+      jsonrpc: "2.0",
+      id: "req_rev_bad",
+      error: { code: -32602, message: "Missing transactionId for reversal" },
+    });
+  });
+
+  it("handles bill-manager skill and returns queued contract", async () => {
+    vi.spyOn(DarajaClient.prototype, "createInvoice").mockResolvedValue({
+      ok: true,
+      status: "queued",
+      invoiceId: "INV_008",
+    });
+
+    const response = await a2a.fetch(
+      new Request("https://api.example.com/a2a", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: "req_inv",
+          params: {
+            id: "task_inv",
+            metadata: { skill: "bill-manager" },
+            message: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    customerName: "John Kariuki",
+                    customerPhone: "+254700000020",
+                    amount: 6400,
+                    description: "Rent invoice",
+                  }),
+                },
+              ],
+            },
+          },
+        }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      result?: { status?: { state?: string; message?: { parts?: Array<{ text?: string }> } } };
+    };
+    expect(body.result?.status?.state).toBe("working");
+    const payload = JSON.parse(body.result?.status?.message?.parts?.[0]?.text ?? "{}");
+    expect(payload).toMatchObject({ ok: true, status: "queued", invoiceId: "INV_008" });
   });
 });
