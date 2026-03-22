@@ -38,12 +38,18 @@ function createEnv(overrides?: {
 
           return null;
         }),
+        run: vi.fn(async () => ({ success: true })),
       })),
     })),
   };
 
+  const queue = {
+    send: vi.fn(async () => undefined),
+  };
+
   return {
     PLATFORM_DB: db,
+    WEBHOOK_QUEUE: queue,
   } as unknown as Env;
 }
 
@@ -71,6 +77,7 @@ describe("mcp route contracts", () => {
       "bulk_payroll",
       "reverse_transaction",
       "send_invoice",
+      "schedule_payment",
     ]);
   });
 
@@ -437,5 +444,66 @@ describe("mcp route contracts", () => {
       status: "queued",
       invoiceId: "INV_12345",
     });
+  });
+
+  it("returns 400 for schedule_payment with missing required fields", async () => {
+    const response = await mcp.fetch(
+      new Request("http://localhost/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tool: "schedule_payment", args: { tenantId: "tenant_1" } }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "tenantId, subscriberId, domainId, phone, amount and runAt are required",
+    });
+  });
+
+  it("returns schedule_payment success contract", async () => {
+    const env = createEnv();
+    const runAt = new Date(Date.now() + 60_000).toISOString();
+
+    const response = await mcp.fetch(
+      new Request("http://localhost/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tool: "schedule_payment",
+          args: {
+            tenantId: "tenant_1",
+            subscriberId: "sub_1",
+            domainId: "domain_1",
+            phone: "+254700000011",
+            amount: 1999,
+            description: "Rent payment",
+            runAt,
+            recurringInterval: "monthly",
+            occurrences: 3,
+          },
+        }),
+      }),
+      env,
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      ok: boolean;
+      status: string;
+      schedule: { scheduleId: string; scheduleType: string; recurringInterval?: string; remainingRuns?: number };
+    };
+
+    expect(body.ok).toBe(true);
+    expect(body.status).toBe("scheduled");
+    expect(body.schedule.scheduleId).toMatch(/^sched_/);
+    expect(body.schedule.scheduleType).toBe("recurring");
+    expect(body.schedule.recurringInterval).toBe("monthly");
+    expect(body.schedule.remainingRuns).toBe(3);
+
+    expect((env.WEBHOOK_QUEUE as unknown as { send: ReturnType<typeof vi.fn> }).send).toHaveBeenCalledTimes(1);
   });
 });

@@ -42,6 +42,7 @@ const OPERATION_SCOPES: Record<string, string> = {
   b2c_disburse: "payment:write",
   reverse_transaction: "payment:write",
   send_invoice: "payment:write",
+  schedule_payment: "payment:write",
   check_balance: "payment:read",
   check_transaction: "payment:read",
   bulk_payroll: "payment:write",

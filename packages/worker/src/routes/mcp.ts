@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { Env } from "../shared/types/index";
 import { PaymentOrchestrator } from "../langopay/payment-orchestrator";
 import { DarajaClient } from "../langopay/daraja-client";
-import { errorResponse, log } from "../shared/utils/index";
+import { errorResponse, generateEntityId, log } from "../shared/utils/index";
 import { mcpBearerAuth } from "../ingress/middleware/a2a-auth";
 import { paymentRateLimit } from "../ingress/middleware/rate-limit";
 
@@ -19,6 +19,7 @@ mcp.get("/", (c) => {
       { id: "bulk_payroll", name: "Bulk Payroll", description: "Batch B2C disbursement" },
       { id: "reverse_transaction", name: "Reverse Transaction", description: "Request reversal for an M-Pesa transaction" },
       { id: "send_invoice", name: "Send Invoice", description: "Create and deliver a Bill Manager invoice" },
+      { id: "schedule_payment", name: "Schedule Payment", description: "Schedule one-time or recurring payment execution" },
     ],
   });
 });
@@ -383,6 +384,88 @@ mcp.post("/", mcpBearerAuth, paymentRateLimit, async (c) => {
       ok: true,
       status: result.status ?? "queued",
       invoiceId: result.invoiceId,
+    });
+  }
+
+  if (tool === "schedule_payment") {
+    const tenantId = String(args.tenantId ?? "");
+    const subscriberId = String(args.subscriberId ?? "");
+    const domainId = String(args.domainId ?? "");
+    const phone = String(args.phone ?? args.subscriberPhone ?? "");
+    const amount = Number(args.amount ?? 0);
+    const currency = String(args.currency ?? "KES");
+    const description = String(args.description ?? "Scheduled payment");
+    const runAt = String(args.runAt ?? "");
+    const recurringInterval = String(args.recurringInterval ?? "").toLowerCase();
+    const occurrences = Number(args.occurrences ?? 0);
+
+    if (!tenantId || !subscriberId || !domainId || !phone || !Number.isFinite(amount) || amount <= 0 || !runAt) {
+      return errorResponse("tenantId, subscriberId, domainId, phone, amount and runAt are required", 400);
+    }
+
+    const scheduledFor = new Date(runAt);
+    if (Number.isNaN(scheduledFor.getTime())) {
+      return errorResponse("runAt must be a valid ISO datetime", 400);
+    }
+
+    const supportedIntervals = ["", "daily", "weekly", "monthly"];
+    if (!supportedIntervals.includes(recurringInterval)) {
+      return errorResponse("recurringInterval must be one of: daily, weekly, monthly", 400);
+    }
+
+    const scheduleType = recurringInterval ? "recurring" : "one_time";
+    const scheduleId = generateEntityId("sched");
+    const remainingRuns = scheduleType === "recurring" && Number.isFinite(occurrences) && occurrences > 0
+      ? Math.floor(occurrences)
+      : null;
+
+    await c.env.PLATFORM_DB.prepare(
+      `INSERT INTO scheduled_payments
+       (id, tenant_id, subscriber_id, domain_id, subscriber_phone, amount, currency, description,
+        schedule_type, recurrence_interval, next_run_at, remaining_runs, status, metadata)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`
+    )
+      .bind(
+        scheduleId,
+        tenantId,
+        subscriberId,
+        domainId,
+        phone,
+        amount,
+        currency,
+        description,
+        scheduleType,
+        recurringInterval || null,
+        scheduledFor.toISOString(),
+        remainingRuns,
+        JSON.stringify({ createdBy: "mcp", requestedAt: new Date().toISOString() }),
+      )
+      .run();
+
+    await c.env.WEBHOOK_QUEUE.send({
+      type: "scheduled_payment_execute",
+      scheduleId,
+      tenantId,
+      dueAt: scheduledFor.getTime(),
+      attempt: 1,
+      scheduledAt: Date.now(),
+    });
+
+    return c.json({
+      ok: true,
+      status: "scheduled",
+      schedule: {
+        scheduleId,
+        tenantId,
+        subscriberId,
+        domainId,
+        amount,
+        currency,
+        runAt: scheduledFor.toISOString(),
+        scheduleType,
+        recurringInterval: recurringInterval || undefined,
+        remainingRuns: remainingRuns ?? undefined,
+      },
     });
   }
 

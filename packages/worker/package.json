@@ -13,8 +13,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "echo 'lint: no-op (add eslint config)'",
     "clean": "rimraf dist .wrangler",
-    "db:migrate:local": "wrangler d1 execute kynes-platform --local --file=migrations/0001_initial_schema.sql && wrangler d1 execute kynes-platform --local --file=migrations/0002_payments_schema.sql",
-    "db:migrate:remote": "wrangler d1 execute kynes-platform --remote --file=migrations/0001_initial_schema.sql && wrangler d1 execute kynes-platform --remote --file=migrations/0002_payments_schema.sql",
+    "db:migrate:local": "wrangler d1 execute kynes-platform --local --file=migrations/0001_initial_schema.sql && wrangler d1 execute kynes-platform --local --file=migrations/0002_payments_schema.sql && wrangler d1 execute kynes-platform --local --file=migrations/0003_security_hardening.sql && wrangler d1 execute kynes-platform --local --file=migrations/0004_scheduled_payments.sql",
+    "db:migrate:remote": "wrangler d1 execute kynes-platform --remote --file=migrations/0001_initial_schema.sql && wrangler d1 execute kynes-platform --remote --file=migrations/0002_payments_schema.sql && wrangler d1 execute kynes-platform --remote --file=migrations/0003_security_hardening.sql && wrangler d1 execute kynes-platform --remote --file=migrations/0004_scheduled_payments.sql",
     "tail": "wrangler tail"
   },
   "dependencies": {

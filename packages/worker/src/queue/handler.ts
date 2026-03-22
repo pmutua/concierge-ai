@@ -15,6 +15,20 @@ const STK_QUERY_INITIAL_DELAY_MS = 30_000;
 /** Default delay (ms) for retry STK fallback polls when no explicit delay is provided. */
 const STK_QUERY_RETRY_DELAY_MS = 15_000;
 
+function computeNextRunAt(baseMs: number, interval: string): string {
+  const date = new Date(baseMs);
+
+  if (interval === "daily") {
+    date.setUTCDate(date.getUTCDate() + 1);
+  } else if (interval === "weekly") {
+    date.setUTCDate(date.getUTCDate() + 7);
+  } else {
+    date.setUTCMonth(date.getUTCMonth() + 1);
+  }
+
+  return date.toISOString();
+}
+
 export async function handleQueueBatch(
   batch: MessageBatch,
   env: Env,
@@ -54,6 +68,117 @@ export async function handleQueueBatch(
           attempt,
           firstScheduledAt,
         );
+        msg.ack();
+        continue;
+      }
+
+      if (eventType === "scheduled_payment_execute") {
+        const scheduleId = String(event.scheduleId ?? "");
+        const tenantId = String(event.tenantId ?? "");
+        const dueAt = Number(event.dueAt ?? Date.now());
+
+        if (!scheduleId || !tenantId) {
+          msg.ack();
+          continue;
+        }
+
+        if (Date.now() < dueAt) {
+          msg.retry();
+          continue;
+        }
+
+        const schedule = await env.PLATFORM_DB.prepare(
+          `SELECT id, tenant_id, subscriber_id, domain_id, subscriber_phone, amount, currency,
+                  description, schedule_type, recurrence_interval, remaining_runs, status
+           FROM scheduled_payments
+           WHERE id = ? AND tenant_id = ?
+           LIMIT 1`,
+        )
+          .bind(scheduleId, tenantId)
+          .first<{
+            id: string;
+            tenant_id: string;
+            subscriber_id: string;
+            domain_id: string;
+            subscriber_phone: string;
+            amount: number;
+            currency: string;
+            description: string;
+            schedule_type: "one_time" | "recurring";
+            recurrence_interval: "daily" | "weekly" | "monthly" | null;
+            remaining_runs: number | null;
+            status: "active" | "paused" | "cancelled" | "completed" | "failed";
+          }>();
+
+        if (!schedule || schedule.status !== "active") {
+          msg.ack();
+          continue;
+        }
+
+        const orchestrator = new PaymentOrchestrator(env);
+        const executeResult = await orchestrator.initiateStkPush({
+          tenantId: schedule.tenant_id,
+          subscriberId: schedule.subscriber_id,
+          domainId: schedule.domain_id,
+          amount: Number(schedule.amount ?? 0),
+          currency: schedule.currency ?? "KES",
+          description: schedule.description ?? "Scheduled payment",
+          phone: schedule.subscriber_phone,
+          workflowId: `scheduled_${schedule.id}_${Date.now()}`,
+        });
+
+        const nowIso = new Date().toISOString();
+
+        if (!executeResult.ok) {
+          await env.PLATFORM_DB.prepare(
+            "UPDATE scheduled_payments SET status = 'failed', last_run_at = ?, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?",
+          )
+            .bind(nowIso, schedule.id, schedule.tenant_id)
+            .run();
+          msg.ack();
+          continue;
+        }
+
+        if (schedule.schedule_type === "one_time") {
+          await env.PLATFORM_DB.prepare(
+            "UPDATE scheduled_payments SET status = 'completed', last_run_at = ?, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?",
+          )
+            .bind(nowIso, schedule.id, schedule.tenant_id)
+            .run();
+          msg.ack();
+          continue;
+        }
+
+        const currentRemaining = schedule.remaining_runs;
+        const nextRemaining = currentRemaining === null ? null : currentRemaining - 1;
+        if (nextRemaining !== null && nextRemaining <= 0) {
+          await env.PLATFORM_DB.prepare(
+            "UPDATE scheduled_payments SET status = 'completed', last_run_at = ?, remaining_runs = 0, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?",
+          )
+            .bind(nowIso, schedule.id, schedule.tenant_id)
+            .run();
+          msg.ack();
+          continue;
+        }
+
+        const recurrence = schedule.recurrence_interval ?? "monthly";
+        const nextRunAt = computeNextRunAt(dueAt, recurrence);
+
+        await env.PLATFORM_DB.prepare(
+          "UPDATE scheduled_payments SET last_run_at = ?, next_run_at = ?, remaining_runs = ?, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?",
+        )
+          .bind(nowIso, nextRunAt, nextRemaining, schedule.id, schedule.tenant_id)
+          .run();
+
+        await env.WEBHOOK_QUEUE.send({
+          type: "scheduled_payment_execute",
+          scheduleId: schedule.id,
+          tenantId: schedule.tenant_id,
+          dueAt: new Date(nextRunAt).getTime(),
+          attempt: Number(event.attempt ?? 1) + 1,
+          scheduledAt: Date.now(),
+        });
+
         msg.ack();
         continue;
       }
