@@ -171,6 +171,29 @@ describe("copilot route SSE contract", () => {
     expect(body).toEqual({ error: "No user message found in request" });
   });
 
+  it("returns 400 JSON error when latest user message has no text content", async () => {
+    const { env } = createRouteEnv();
+
+    const request = new Request("http://localhost/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages: [{ role: "user", content: [{ text: "   " }] }],
+        threadId: "thread_route_empty_text",
+        runId: "run_route_empty_text",
+      }),
+    });
+
+    const response = await copilot.fetch(request, env, createExecutionContext());
+    expect(response.status).toBe(400);
+    expect(response.headers.get("Content-Type")).toContain("application/json");
+
+    const body = await response.json();
+    expect(body).toEqual({ error: "Latest user message has no text content" });
+  });
+
   it("streams ordered AG-UI events for a navigation prompt", async () => {
     const { env } = createRouteEnv();
 
