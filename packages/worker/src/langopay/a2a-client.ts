@@ -176,12 +176,72 @@ class LangoPayA2AClient {
    */
   async queryStatus(
     transactionId: string,
-    _env: Env,
+    env: Env,
+    tenantId?: string,
   ): Promise<{ status: string; details?: Record<string, unknown> }> {
-    // V1 STUB
-    log("info", "LangoPay A2A: querying transaction status", { transactionId });
-    void _env;
-    return { status: "completed" };
+    log("info", "LangoPay A2A: querying transaction status", {
+      transactionId,
+      tenantId,
+    });
+
+    const row = await env.PLATFORM_DB.prepare(
+      `SELECT
+        pt.id as transaction_id,
+        pt.provider_txn_id,
+        pt.status as transaction_status,
+        pi.id as intent_id,
+        pi.tenant_id,
+        pi.status as intent_status,
+        pi.amount,
+        pi.currency,
+        pi.mpesa_reference,
+        pi.created_at
+       FROM payment_transactions pt
+       JOIN payment_intents pi ON pi.id = pt.intent_id
+       WHERE (pt.provider_txn_id = ? OR pt.id = ? OR pi.id = ?)
+         AND (? IS NULL OR pi.tenant_id = ?)
+       ORDER BY pt.created_at DESC
+       LIMIT 1`,
+    )
+      .bind(transactionId, transactionId, transactionId, tenantId ?? null, tenantId ?? null)
+      .first<{
+        transaction_id: string;
+        provider_txn_id: string;
+        transaction_status: string;
+        intent_id: string;
+        tenant_id: string;
+        intent_status: string;
+        amount: number;
+        currency: string;
+        mpesa_reference: string | null;
+        created_at: string;
+      }>();
+
+    if (!row) {
+      return {
+        status: "not_found",
+        details: {
+          transactionId,
+          tenantId,
+          error: "Transaction not found",
+        },
+      };
+    }
+
+    return {
+      status: row.intent_status,
+      details: {
+        transactionId: row.transaction_id,
+        providerTransactionId: row.provider_txn_id,
+        intentId: row.intent_id,
+        tenantId: row.tenant_id,
+        transactionStatus: row.transaction_status,
+        amount: Number(row.amount ?? 0),
+        currency: row.currency ?? "KES",
+        mpesaReference: row.mpesa_reference ?? undefined,
+        createdAt: row.created_at,
+      },
+    };
   }
 
   /** Mask phone number for logs (privacy). */
