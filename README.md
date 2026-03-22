@@ -83,11 +83,22 @@ npm test
 # Typecheck everything
 npm run typecheck
 
+# Phase 2 preflight (worker typecheck + tests)
+npm run phase2:preflight
+
+# Phase 2 remote release (preflight + D1 migrations + deploy)
+npm run phase2:release:remote
+
 # Provision infrastructure
 cd infra && cp terraform.tfvars.example terraform.tfvars
 # Fill in values, then:
 terraform init && terraform plan && terraform apply
 ```
+
+## Phase 2 Release Operations
+
+- Runbook: [docs/11-phase-2-release-runbook.md](docs/11-phase-2-release-runbook.md)
+- Includes secret checklist, remote migration order, deploy steps, and smoke tests for MCP and Paystack webhook reconciliation.
 
 ## Multi-Tenant Model
 

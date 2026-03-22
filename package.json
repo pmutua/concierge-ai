@@ -19,6 +19,8 @@
     "worker:dev": "npm run dev --workspace=@kynes/worker -- --local",
     "worker:dev:remote": "npm run dev --workspace=@kynes/worker",
     "worker:deploy": "npm run deploy --workspace=@kynes/worker",
+    "phase2:preflight": "npm run typecheck --workspace=@kynes/worker && npm run test --workspace=@kynes/worker",
+    "phase2:release:remote": "npm run phase2:preflight && npm run db:migrate:remote && npm run worker:deploy",
     "ui:dev": "npm run dev --workspace=@kynes/ui",
     "ui:build": "npm run build --workspace=@kynes/ui",
     "db:migrate:local": "npm run db:migrate:local --workspace=@kynes/worker",
