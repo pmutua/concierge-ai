@@ -5,7 +5,7 @@
 import { Hono } from "hono";
 import type { Env } from "../shared/types/index";
 import { log } from "../shared/utils/index";
-import { LANGOPAY_AGENT_CARD } from "../langopay/a2a-client";
+import { LANGOPAY_AGENT_CARD, langoPayA2AClient } from "../langopay/a2a-client";
 import { PaymentOrchestrator } from "../langopay/payment-orchestrator";
 import {
   a2aBearerAuth,
@@ -77,6 +77,51 @@ a2a.post("/a2a", a2aBearerAuth, async (c) => {
 
   // Enforce tenant_id from JWT — never trust request body
   const tenantId = claims.tenant_id;
+
+  if (skill === "status" || skill === "check_transaction") {
+    const transactionId = String(
+      paymentArgs.transactionId ?? paymentArgs.intentId ?? paymentArgs.checkoutRequestId ?? "",
+    );
+
+    if (!transactionId) {
+      return c.json(
+        {
+          jsonrpc: "2.0",
+          id: body.id,
+          error: { code: -32602, message: "Missing transactionId or intentId" },
+        },
+        400,
+      );
+    }
+
+    const statusResult = await langoPayA2AClient.queryStatus(transactionId, c.env, tenantId);
+    const state = statusResult.status === "not_found" ? "failed" : "completed";
+
+    return c.json({
+      jsonrpc: "2.0",
+      id: body.id,
+      result: {
+        id: params?.id ?? body.id,
+        status: {
+          state,
+          message: {
+            role: "agent",
+            parts: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  ok: statusResult.status !== "not_found",
+                  status: statusResult.status,
+                  details: statusResult.details,
+                }),
+              },
+            ],
+          },
+        },
+      },
+    });
+  }
+
   const subscriberId = String(paymentArgs.subscriberId ?? "");
   const domainId = String(paymentArgs.domainId ?? "");
   const amount = Number(paymentArgs.amount ?? 0);

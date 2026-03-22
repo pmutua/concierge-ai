@@ -1,0 +1,141 @@
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("../ingress/middleware/a2a-auth", () => ({
+  a2aBearerAuth: async (c: { set: (key: string, value: unknown) => void }, next: () => Promise<void>) => {
+    c.set("a2aClaims", {
+      sub: "client_1",
+      aud: "langopay",
+      tenant_id: "tenant_1",
+      scope: "*",
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 600,
+    });
+    return next();
+  },
+  checkOperationScope: () => ({
+    allowed: true,
+    requiredScope: "payment:read",
+    grantedScopes: "*",
+  }),
+  emitMcpScopeDenied: vi.fn(async () => undefined),
+}));
+
+import { a2a } from "../routes/a2a";
+import { langoPayA2AClient } from "../langopay/a2a-client";
+import type { Env } from "../shared/types";
+
+function createExecutionContext(): ExecutionContext {
+  return {
+    waitUntil: (_promise: Promise<unknown>) => undefined,
+    passThroughOnException: () => undefined,
+    props: {},
+  } as ExecutionContext;
+}
+
+function createEnv() {
+  return {
+    PLATFORM_DB: {
+      prepare: vi.fn(),
+    },
+  } as unknown as Env;
+}
+
+describe("a2a route contracts", () => {
+  it("returns dynamic agent card URL from discovery endpoint", async () => {
+    const response = await a2a.fetch(
+      new Request("https://api.example.com/.well-known/agent.json", { method: "GET" }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { url?: string; name?: string };
+    expect(body.name).toBe("LangoPay");
+    expect(body.url).toBe("https://api.example.com/a2a");
+  });
+
+  it("handles status skill by querying transaction status", async () => {
+    const querySpy = vi
+      .spyOn(langoPayA2AClient, "queryStatus")
+      .mockResolvedValue({
+        status: "pending",
+        details: {
+          transactionId: "pay_txn_1",
+          providerTransactionId: "chk_1",
+        },
+      });
+
+    const response = await a2a.fetch(
+      new Request("https://api.example.com/a2a", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: "req_1",
+          params: {
+            id: "task_1",
+            metadata: { skill: "status" },
+            message: {
+              parts: [
+                {
+                  text: JSON.stringify({ transactionId: "chk_1" }),
+                },
+              ],
+            },
+          },
+        }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(200);
+    expect(querySpy).toHaveBeenCalledWith("chk_1", expect.any(Object), "tenant_1");
+
+    const body = (await response.json()) as {
+      result?: {
+        status?: {
+          state?: string;
+          message?: { parts?: Array<{ text?: string }> };
+        };
+      };
+    };
+
+    expect(body.result?.status?.state).toBe("completed");
+    const payload = JSON.parse(body.result?.status?.message?.parts?.[0]?.text ?? "{}");
+    expect(payload).toMatchObject({ ok: true, status: "pending" });
+  });
+
+  it("returns JSON-RPC validation error when status query identifier is missing", async () => {
+    const response = await a2a.fetch(
+      new Request("https://api.example.com/a2a", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: "req_2",
+          params: {
+            id: "task_2",
+            metadata: { skill: "status" },
+            message: {
+              parts: [
+                {
+                  text: JSON.stringify({}),
+                },
+              ],
+            },
+          },
+        }),
+      }),
+      createEnv(),
+      createExecutionContext(),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      jsonrpc: "2.0",
+      id: "req_2",
+      error: { code: -32602, message: "Missing transactionId or intentId" },
+    });
+  });
+});
