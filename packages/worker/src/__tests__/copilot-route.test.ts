@@ -238,6 +238,49 @@ describe("copilot route SSE contract", () => {
         amount: 12000,
       },
     });
+
+    const snapshot = events.find((event) => event.type === "STATE_SNAPSHOT");
+    const snapshotPayload = snapshot?.snapshot as { toolsInvoked?: unknown; pendingInterrupt?: unknown } | undefined;
+    expect(Array.isArray(snapshotPayload?.toolsInvoked)).toBe(true);
+    expect(snapshotPayload?.pendingInterrupt).toBe(true);
+  });
+
+  it("streams RUN_ERROR event when execution throws", async () => {
+    const { env } = createRouteEnv();
+    env.PLATFORM_DB.prepare = vi.fn(() => {
+      throw new Error("db unavailable");
+    }) as unknown as typeof env.PLATFORM_DB.prepare;
+
+    const request = new Request("http://localhost/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "go to dashboard" }],
+        threadId: "thread_route_error",
+        runId: "run_route_error",
+        state: {
+          tenant: { id: "ten_1", domainId: "real-estate" },
+        },
+      }),
+    });
+
+    const response = await copilot.fetch(request, env, createExecutionContext());
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("text/event-stream");
+
+    const streamText = await response.text();
+    const events = parseSseEvents(streamText);
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "RUN_ERROR",
+      runId: "run_route_error",
+      threadId: "thread_route_error",
+    });
+    expect(String(events[0].error)).toContain("db unavailable");
   });
 });
 
