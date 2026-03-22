@@ -10,123 +10,115 @@
  *   - 1 AI binding: AI (Workers AI)
  */
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "kynes-map",
-  "main": "src/index.ts",
-  "compatibility_date": "2025-03-17",
-  "compatibility_flags": ["nodejs_compat"],
-
-  "observability": {
-    "enabled": true
-  },
-
-  /* ---------- Durable Objects ---------- */
-  "durable_objects": {
-    "bindings": [
-      {
-        "name": "DOMAIN_ORCHESTRATOR",
-        "class_name": "DomainOrchestratorDO"
-      },
-      {
-        "name": "WORKFLOW_SUB_AGENT",
-        "class_name": "WorkflowSubAgentDO"
-      },
-      {
-        "name": "KYNES_INTERNAL_AGENT",
-        "class_name": "KynesInternalAgentDO"
-      }
-    ]
-  },
-
-  "migrations": [
-    {
-      "tag": "v1",
-      "new_classes": [
-        "DomainOrchestratorDO",
-        "WorkflowSubAgentDO",
-        "KynesInternalAgentDO"
-      ]
-    }
-  ],
-
-  /* ---------- D1 Databases ---------- */
-  "d1_databases": [
-    {
-      "binding": "PLATFORM_DB",
-      "database_name": "kynes-platform",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
-    }
-  ],
-
-  /* ---------- KV Namespaces ---------- */
-  "kv_namespaces": [
-    {
-      "binding": "CACHE_KV",
-      "id": "REPLACE_WITH_KV_ID"
-    },
-    {
-      "binding": "SESSION_KV",
-      "id": "REPLACE_WITH_KV_ID"
-    }
-  ],
-
-  /* ---------- R2 Buckets ---------- */
-  "r2_buckets": [
-    {
-      "binding": "PLATFORM_R2",
-      "bucket_name": "kynes-platform"
-    }
-  ],
-
-  /* ---------- Queues ---------- */
-  "queues": {
-    "producers": [
-      {
-        "binding": "WEBHOOK_QUEUE",
-        "queue": "kynes-webhooks"
-      },
-      {
-        "binding": "ANALYTICS_QUEUE",
-        "queue": "kynes-analytics"
-      }
-    ],
-    "consumers": [
-      {
-        "queue": "kynes-webhooks",
-        "max_batch_size": 10,
-        "max_retries": 3
-      },
-      {
-        "queue": "kynes-analytics",
-        "max_batch_size": 50,
-        "max_retries": 2
-      }
-    ]
-  },
-
-  /* ---------- Workers AI ---------- */
-  "ai": {
-    "binding": "AI"
-  },
-
-  /* ---------- Environment Variables (non-secret) ---------- */
-  "vars": {
-    "ENVIRONMENT": "development",
-    "LOG_LEVEL": "info",
-    "DARAJA_BASE_URL": "https://sandbox.safaricom.co.ke",
-    "COPILOT_APPROVAL_COOLDOWN_SECONDS": "5"
-  }
-
-  /* ---------- Secrets (set via `wrangler secret put`) ---------- */
-  // WHATSAPP_VERIFY_TOKEN
-  // WHATSAPP_API_TOKEN
-  // CF_ACCESS_TEAM_DOMAIN
-  // CF_ACCESS_AUD
-  // KYNES_INTERNAL_SECRET
-  // LANGOPAY_A2A_SECRET
-  // DARAJA_CONSUMER_KEY
-  // DARAJA_CONSUMER_SECRET
-  // DARAJA_SHORTCODE
-  // DARAJA_PASSKEY
-  // DARAJA_CALLBACK_URL
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "kynes-map",
+	"main": "src/index.ts",
+	"compatibility_date": "2025-03-17",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"observability": {
+		"enabled": true
+	},
+	/* ---------- Durable Objects ---------- */
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "DOMAIN_ORCHESTRATOR",
+				"class_name": "DomainOrchestratorDO"
+			},
+			{
+				"name": "WORKFLOW_SUB_AGENT",
+				"class_name": "WorkflowSubAgentDO"
+			},
+			{
+				"name": "KYNES_INTERNAL_AGENT",
+				"class_name": "KynesInternalAgentDO"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_classes": [
+				"DomainOrchestratorDO",
+				"WorkflowSubAgentDO",
+				"KynesInternalAgentDO"
+			]
+		}
+	],
+	/* ---------- D1 Databases ---------- */
+	"d1_databases": [
+		{
+			"binding": "PLATFORM_DB",
+			"database_name": "kynes-platform",
+			"database_id": "3a80a694-55fa-474a-aec7-6d49ecbd48fd"
+		}
+	],
+	/* ---------- KV Namespaces ---------- */
+	"kv_namespaces": [
+		{
+			"binding": "CACHE_KV",
+			"id": "5105db236d444ce5adfa2300edaee4e5"
+		},
+		{
+			"binding": "SESSION_KV",
+			"id": "7dfef63561994ab0ae69c8294569110f"
+		}
+	],
+	/* ---------- R2 Buckets ---------- */
+	"r2_buckets": [
+		{
+			"binding": "PLATFORM_R2",
+			"bucket_name": "kynes-platform"
+		}
+	],
+	/* ---------- Queues ---------- */
+	"queues": {
+		"producers": [
+			{
+				"binding": "WEBHOOK_QUEUE",
+				"queue": "kynes-webhooks"
+			},
+			{
+				"binding": "ANALYTICS_QUEUE",
+				"queue": "kynes-analytics"
+			}
+		],
+		"consumers": [
+			{
+				"queue": "kynes-webhooks",
+				"max_batch_size": 10,
+				"max_retries": 3
+			},
+			{
+				"queue": "kynes-analytics",
+				"max_batch_size": 50,
+				"max_retries": 2
+			}
+		]
+	},
+	/* ---------- Workers AI ---------- */
+	"ai": {
+		"binding": "AI"
+	},
+	/* ---------- Environment Variables (non-secret) ---------- */
+	"vars": {
+		"ENVIRONMENT": "development",
+		"LOG_LEVEL": "info",
+		"DARAJA_BASE_URL": "https://sandbox.safaricom.co.ke",
+		"COPILOT_APPROVAL_COOLDOWN_SECONDS": "5"
+	}
+	/* ---------- Secrets (set via `wrangler secret put`) ---------- */
+	// WHATSAPP_VERIFY_TOKEN
+	// WHATSAPP_API_TOKEN
+	// CF_ACCESS_TEAM_DOMAIN
+	// CF_ACCESS_AUD
+	// KYNES_INTERNAL_SECRET
+	// LANGOPAY_A2A_SECRET
+	// DARAJA_CONSUMER_KEY
+	// DARAJA_CONSUMER_SECRET
+	// DARAJA_SHORTCODE
+	// DARAJA_PASSKEY
+	// DARAJA_CALLBACK_URL
 }
