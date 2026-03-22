@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Env } from "../shared/types/index";
 import { PaymentOrchestrator } from "../langopay/payment-orchestrator";
 import { DarajaClient } from "../langopay/daraja-client";
+import { PaystackClient } from "../langopay/paystack-client";
 import { errorResponse, generateEntityId, log } from "../shared/utils/index";
 import { mcpBearerAuth } from "../ingress/middleware/a2a-auth";
 import { paymentRateLimit } from "../ingress/middleware/rate-limit";
@@ -20,6 +21,10 @@ mcp.get("/", (c) => {
       { id: "reverse_transaction", name: "Reverse Transaction", description: "Request reversal for an M-Pesa transaction" },
       { id: "send_invoice", name: "Send Invoice", description: "Create and deliver a Bill Manager invoice" },
       { id: "schedule_payment", name: "Schedule Payment", description: "Schedule one-time or recurring payment execution" },
+      { id: "create_subscription", name: "Create Subscription", description: "Create Paystack card subscription billing" },
+      { id: "pause_subscription", name: "Pause Subscription", description: "Pause Paystack subscription billing" },
+      { id: "resume_subscription", name: "Resume Subscription", description: "Resume Paystack subscription billing" },
+      { id: "cancel_subscription", name: "Cancel Subscription", description: "Cancel Paystack subscription billing" },
     ],
   });
 });
@@ -29,6 +34,7 @@ mcp.post("/", mcpBearerAuth, paymentRateLimit, async (c) => {
   const tool = body.tool ?? "";
   const args = body.args ?? {};
   const daraja = new DarajaClient();
+  const paystack = new PaystackClient();
 
   if (tool === "send_mpesa" || tool === "pay_bill") {
     const tenantId = String(args.tenantId ?? "");
@@ -467,6 +473,122 @@ mcp.post("/", mcpBearerAuth, paymentRateLimit, async (c) => {
         remainingRuns: remainingRuns ?? undefined,
       },
     });
+  }
+
+  if (tool === "create_subscription") {
+    const tenantId = String(args.tenantId ?? "");
+    const subscriberId = String(args.subscriberId ?? "");
+    const email = String(args.email ?? "");
+    const amount = Number(args.amount ?? 0);
+    const interval = String(args.interval ?? "monthly").toLowerCase() as "daily" | "weekly" | "monthly" | "annually";
+    const name = String(args.name ?? "Kynes Plan");
+    const currency = String(args.currency ?? "KES");
+
+    if (!tenantId || !subscriberId || !email || !Number.isFinite(amount) || amount <= 0) {
+      return errorResponse("tenantId, subscriberId, email and amount are required", 400);
+    }
+
+    if (!["daily", "weekly", "monthly", "annually"].includes(interval)) {
+      return errorResponse("interval must be one of: daily, weekly, monthly, annually", 400);
+    }
+
+    const providerResult = await paystack.createSubscription(
+      {
+        tenantId,
+        subscriberId,
+        email,
+        amount,
+        interval,
+        name,
+        currency,
+      },
+      c.env,
+    );
+
+    if (!providerResult.ok || !providerResult.subscriptionCode) {
+      return c.json({ ok: false, status: "failed", error: providerResult.error, raw: providerResult.raw }, 502);
+    }
+
+    const subscriptionId = generateEntityId("sub");
+    await c.env.PLATFORM_DB.prepare(
+      `INSERT INTO billing_subscriptions
+       (id, tenant_id, subscriber_id, email, amount, currency, interval, status,
+        provider_customer_code, provider_plan_code, provider_subscription_id, next_payment_at, metadata)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        subscriptionId,
+        tenantId,
+        subscriberId,
+        email,
+        amount,
+        currency,
+        interval,
+        providerResult.status ?? "active",
+        providerResult.customerCode ?? null,
+        providerResult.planCode ?? null,
+        providerResult.subscriptionCode,
+        providerResult.nextPaymentDate ?? null,
+        JSON.stringify({ name, raw: providerResult.raw ?? {} }),
+      )
+      .run();
+
+    return c.json({
+      ok: true,
+      status: providerResult.status ?? "active",
+      subscription: {
+        id: subscriptionId,
+        provider: "paystack",
+        providerSubscriptionId: providerResult.subscriptionCode,
+        customerCode: providerResult.customerCode,
+        planCode: providerResult.planCode,
+        nextPaymentDate: providerResult.nextPaymentDate,
+      },
+    });
+  }
+
+  if (tool === "pause_subscription" || tool === "cancel_subscription" || tool === "resume_subscription") {
+    const tenantId = String(args.tenantId ?? "");
+    const subscriptionId = String(args.subscriptionId ?? "");
+
+    if (!tenantId || !subscriptionId) {
+      return errorResponse("tenantId and subscriptionId are required", 400);
+    }
+
+    const subscription = await c.env.PLATFORM_DB.prepare(
+      `SELECT id, provider_subscription_id
+       FROM billing_subscriptions
+       WHERE id = ? AND tenant_id = ?
+       LIMIT 1`,
+    )
+      .bind(subscriptionId, tenantId)
+      .first<{ id: string; provider_subscription_id: string | null }>();
+
+    if (!subscription?.provider_subscription_id) {
+      return c.json({ ok: false, status: "not_found", error: "Subscription not found" }, 404);
+    }
+
+    let providerAction;
+    let nextStatus = "active";
+    if (tool === "resume_subscription") {
+      providerAction = await paystack.enableSubscription(subscription.provider_subscription_id, c.env);
+      nextStatus = "active";
+    } else {
+      providerAction = await paystack.disableSubscription(subscription.provider_subscription_id, c.env);
+      nextStatus = tool === "pause_subscription" ? "paused" : "cancelled";
+    }
+
+    if (!providerAction.ok) {
+      return c.json({ ok: false, status: "failed", error: providerAction.error, raw: providerAction.raw }, 502);
+    }
+
+    await c.env.PLATFORM_DB.prepare(
+      "UPDATE billing_subscriptions SET status = ?, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?",
+    )
+      .bind(nextStatus, subscriptionId, tenantId)
+      .run();
+
+    return c.json({ ok: true, status: nextStatus, subscriptionId });
   }
 
   return errorResponse("Unknown MCP tool", 400);
