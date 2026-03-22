@@ -1,45 +1,13 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { copilot } from "../routes/copilot";
-import type { Env } from "../shared/types";
-
-function createExecutionContext(): ExecutionContext {
-  return {
-    waitUntil: (_promise: Promise<unknown>) => undefined,
-    passThroughOnException: () => undefined,
-    props: {},
-  } as ExecutionContext;
-}
-
-function createEnv(overrides?: {
-  cfAccessTeamDomain?: string;
-  cfAccessAud?: string;
-}): Env {
-  return {
-    SESSION_KV: {
-      get: vi.fn(async () => null),
-      put: vi.fn(async () => undefined),
-      delete: vi.fn(async () => undefined),
-    },
-    PLATFORM_DB: {
-      prepare: vi.fn(() => ({
-        bind: vi.fn(() => ({
-          first: vi.fn(async () => null),
-          all: vi.fn(async () => ({ results: [] })),
-          run: vi.fn(async () => ({ success: true })),
-        })),
-      })),
-    },
-    WEBHOOK_QUEUE: {
-      send: vi.fn(async () => undefined),
-    },
-    CF_ACCESS_TEAM_DOMAIN: overrides?.cfAccessTeamDomain ?? "",
-    CF_ACCESS_AUD: overrides?.cfAccessAud ?? "",
-  } as unknown as Env;
-}
+import {
+  createAuthContractEnv,
+  createExecutionContext,
+} from "./test-helpers/auth-contract";
 
 describe("copilot auth contract", () => {
   it("returns 401 when auth token is missing", async () => {
-    const env = createEnv({
+    const env = createAuthContractEnv({
       cfAccessTeamDomain: "team.example.com",
       cfAccessAud: "aud_1",
     });
@@ -58,7 +26,7 @@ describe("copilot auth contract", () => {
   });
 
   it("returns 500 when CF Access is not configured", async () => {
-    const env = createEnv({
+    const env = createAuthContractEnv({
       cfAccessTeamDomain: "",
       cfAccessAud: "",
     });
@@ -82,7 +50,7 @@ describe("copilot auth contract", () => {
   });
 
   it("returns 401 when token is malformed", async () => {
-    const env = createEnv({
+    const env = createAuthContractEnv({
       cfAccessTeamDomain: "team.example.com",
       cfAccessAud: "aud_1",
     });
