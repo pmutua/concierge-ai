@@ -1,4 +1,5 @@
-import { Receipt, ArrowUpRight, Check } from "lucide-react";
+import { useState } from "react";
+import { ArrowUpRight, Check } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -9,92 +10,73 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { useAuthStore } from "@/stores/auth";
-import { useTenantStore } from "@/stores/tenant";
 import { formatKES, cn } from "@/lib/utils";
+import { api } from "@/api/client";
+import { useToast } from "@/components/ui/toast";
 import type { PlanTier } from "@/lib/types";
 
 const plans: Array<{
   tier: PlanTier;
   price: number;
-  credits: number;
   features: string[];
 }> = [
   {
     tier: "starter",
-    price: 0,
-    credits: 500,
-    features: ["1 domain", "100 subscribers", "WhatsApp only", "Email support"],
+    price: 1900,
+    features: ["1 channel (WhatsApp)", "100 customers", "500 messages/mo", "Basic analytics"],
   },
   {
     tier: "growth",
-    price: 4999,
-    credits: 5000,
-    features: ["1 domain", "1,000 subscribers", "WhatsApp + USSD", "Priority support", "Basic analytics"],
+    price: 4900,
+    features: ["3 channels", "1,000 customers", "5,000 messages/mo", "Knowledge base", "Payment reminders"],
   },
   {
-    tier: "professional",
-    price: 14999,
-    credits: 25000,
-    features: ["2 domains", "10,000 subscribers", "All channels", "Dedicated support", "Advanced analytics", "Custom agents"],
+    tier: "business",
+    price: 9900,
+    features: ["All channels", "Unlimited customers", "Unlimited messages", "Advanced analytics", "Priority support", "Human escalation"],
   },
   {
     tier: "enterprise",
     price: 0,
-    credits: 0,
-    features: ["Unlimited domains", "Unlimited subscribers", "All channels", "SLA", "Custom integrations", "On-premise option"],
+    features: ["Everything in Business", "Custom integrations", "SLA guarantee", "Dedicated support", "On-premise option"],
   },
 ];
 
-/**
- * Billing page — plan management, upgrade options, usage summary.
- * Implements P6 (Cost-Aware Operations) through visible credit limits per plan.
- */
 export default function Billing() {
   const tenant = useAuthStore((s) => s.tenant);
-  const stats = useTenantStore((s) => s.stats);
+  const setTenant = useAuthStore((s) => s.setTenant);
   const currentPlan = tenant?.plan ?? "starter";
+  const [upgradingTier, setUpgradingTier] = useState<string | null>(null);
+  const [confirmTier, setConfirmTier] = useState<PlanTier | null>(null);
+  const { toast } = useToast();
+
+  const handleUpgrade = async (tier: PlanTier) => {
+    if (!tenant) return;
+    setConfirmTier(null);
+    setUpgradingTier(tier);
+    try {
+      const { plan } = await api.upgradePlan(tenant.id, tier);
+      setTenant({ ...tenant, plan: plan as PlanTier });
+      toast("success", `Upgraded to ${tier} plan`);
+    } catch (e) {
+      console.error("Upgrade failed", e);
+      toast("error", "Upgrade failed. Please try again.");
+    } finally {
+      setUpgradingTier(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div>
         <h2 className="text-xl font-semibold">Billing & Plans</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          Manage your subscription and view usage
+          Manage your subscription
         </p>
       </div>
 
-      {/* Current usage */}
-      {stats && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <Receipt className="h-4 w-4 text-muted-foreground" />
-              Current Usage
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">AI Credits Used</span>
-              <span className="font-medium">
-                {stats.creditUsed.toLocaleString()} / {stats.creditLimit.toLocaleString()}
-              </span>
-            </div>
-            <Progress
-              value={stats.creditLimit > 0 ? (stats.creditUsed / stats.creditLimit) * 100 : 0}
-              className="h-2"
-            />
-            <p className="text-xs text-muted-foreground">
-              {Math.max(stats.creditLimit - stats.creditUsed, 0).toLocaleString()} credits remaining this billing cycle
-            </p>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Plan cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {plans.map((plan) => {
           const isCurrent = plan.tier === currentPlan;
@@ -110,13 +92,10 @@ export default function Billing() {
                     ? `${formatKES(plan.price)}/mo`
                     : plan.tier === "enterprise"
                       ? "Custom pricing"
-                      : "Free"}
+                      : `${formatKES(plan.price)}/mo`}
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <p className="text-sm font-medium mb-3">
-                  {plan.credits > 0 ? `${plan.credits.toLocaleString()} credits/mo` : "Custom limits"}
-                </p>
                 <Separator className="mb-3" />
                 <ul className="space-y-2">
                   {plan.features.map((f) => (
@@ -133,13 +112,19 @@ export default function Billing() {
                     Current Plan
                   </Button>
                 ) : plan.tier === "enterprise" ? (
-                  <Button variant="outline" className="w-full">
-                    Contact Sales
+                  <Button variant="outline" className="w-full" asChild>
+                    <a href="mailto:sales@kynes.co?subject=Enterprise%20Plan%20Inquiry">
+                      Contact Sales
+                    </a>
                   </Button>
                 ) : (
-                  <Button className="w-full">
+                  <Button
+                    className="w-full"
+                    onClick={() => setConfirmTier(plan.tier)}
+                    disabled={upgradingTier === plan.tier}
+                  >
                     <ArrowUpRight className="h-4 w-4 mr-1" />
-                    Upgrade
+                    {upgradingTier === plan.tier ? "Upgrading..." : "Upgrade"}
                   </Button>
                 )}
               </CardFooter>
@@ -147,6 +132,29 @@ export default function Billing() {
           );
         })}
       </div>
+
+      {/* Upgrade confirmation dialog */}
+      {confirmTier && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setConfirmTier(null)}>
+          <div className="bg-card border border-border rounded-lg p-6 max-w-sm w-full mx-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-semibold mb-2">Confirm Plan Upgrade</h3>
+            <p className="text-sm text-muted-foreground mb-1">
+              You're upgrading to the <span className="font-medium capitalize text-foreground">{confirmTier}</span> plan.
+            </p>
+            <p className="text-sm text-muted-foreground mb-4">
+              {plans.find((p) => p.tier === confirmTier)?.price
+                ? `You'll be billed ${formatKES(plans.find((p) => p.tier === confirmTier)!.price)}/mo.`
+                : "Our team will contact you with pricing."}
+            </p>
+            <div className="flex gap-3 justify-end">
+              <Button variant="outline" size="sm" onClick={() => setConfirmTier(null)}>Cancel</Button>
+              <Button size="sm" onClick={() => handleUpgrade(confirmTier)}>
+                <ArrowUpRight className="h-4 w-4 mr-1" /> Confirm Upgrade
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

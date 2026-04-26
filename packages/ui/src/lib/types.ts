@@ -1,6 +1,32 @@
 // =============================================================================
-// Kynes MAP UI — Type Definitions
+// Kynes — Type Definitions
 // =============================================================================
+// AI Business Assistant + M-Pesa Payments for East African SMEs.
+// =============================================================================
+
+// ---------------------------------------------------------------------------
+// Domain Type
+// ---------------------------------------------------------------------------
+
+export type DomainType = "hotel" | "clinic" | "real_estate" | "landlord" | "retail";
+
+export const DOMAIN_OPTIONS: { id: DomainType; label: string; description: string }[] = [
+  { id: "hotel", label: "Hotel & Short-Stay Rental", description: "Room bookings, availability, deposit collection" },
+  { id: "clinic", label: "Clinic & Private Practice", description: "Appointments, consultations, patient queries" },
+  { id: "real_estate", label: "Real Estate Agent", description: "Property listings, viewings, deposits" },
+  { id: "landlord", label: "Landlord / Property Manager", description: "Rent collection, reminders, maintenance" },
+  { id: "retail", label: "Retail & WhatsApp Shop", description: "Product catalog, orders, delivery" },
+];
+
+// ---------------------------------------------------------------------------
+// Shared pagination
+// ---------------------------------------------------------------------------
+
+export interface PaginatedResult<T> {
+  items: T[];
+  cursor: string | null;   // null = no more pages
+  total: number;
+}
 
 /** Navigation item for sidebar */
 export interface NavItem {
@@ -10,27 +36,14 @@ export interface NavItem {
   badge?: number;
 }
 
-/** Domain types available in the platform */
-export type DomainId =
-  | "real-estate"
-  | "hospitality"
-  | "healthcare"
-  | "finance"
-  | "retail"
-  | "education"
-  | "logistics"
-  | "agriculture"
-  | "professional-services"
-  | "beauty-wellness";
-
 /** Channel types */
-export type ChannelType = "whatsapp" | "telegram" | "ussd" | "web";
+export type ChannelType = "whatsapp" | "telegram" | "sms" | "web";
 
 /** Tenant plan tiers */
-export type PlanTier = "starter" | "growth" | "professional" | "enterprise";
+export type PlanTier = "starter" | "growth" | "business" | "enterprise";
 
-/** User roles for RBAC */
-export type UserRole = "owner" | "manager" | "staff" | "support";
+/** User roles */
+export type UserRole = "owner" | "admin";
 
 // ---------------------------------------------------------------------------
 // Tenant
@@ -40,61 +53,142 @@ export interface Tenant {
   id: string;
   name: string;
   plan: PlanTier;
+  domain?: DomainType;
   status: "active" | "onboarding" | "suspended";
-  domainId: DomainId;
   adminEmail: string;
   adminPhone: string;
   createdAt: string;
 }
 
 export interface TenantSettings {
-  copilotApprovalCooldownSeconds: number;
+  assistantName: string;
+  language: "en" | "sw" | "both";
+  tone: "formal" | "friendly" | "casual";
+  businessHours: string | null; // JSON or null = 24/7
+  escalationThreshold: number;  // confidence 0-1
+  maxAutoPayment: number;       // KES
+  welcomeMessage: string;
+  brandColor: string;
 }
 
 // ---------------------------------------------------------------------------
-// Agent & Sub-Agent
+// Customer (end-user who messages the business)
 // ---------------------------------------------------------------------------
 
-export interface AgentStatus {
-  id: string;
-  name: string;
-  domainId: DomainId;
-  status: "healthy" | "degraded" | "down";
-  uptime: number; // percentage 0-100
-  messagesTotal: number;
-  messagesMonth: number;
-  avgResponseTime: number; // seconds
-  accuracy: number; // percentage 0-100
-  lastActivity: number; // timestamp
-}
-
-export interface SubAgent {
-  id: string;
-  domainId: DomainId;
-  name: string;
-  workflowClass: "ADMIN_ONLY" | "SUBSCRIBER_FACING" | "BOTH";
-  workflowType: "SINGLE_TURN" | "MULTI_TURN" | "LONG_RUNNING";
-  triggerIntents: string[];
-  enabled: boolean;
-  source: "kynes" | "marketplace" | "custom";
-}
-
-// ---------------------------------------------------------------------------
-// Subscriber
-// ---------------------------------------------------------------------------
-
-export interface Subscriber {
+export interface Customer {
   id: string;
   tenantId: string;
-  domainId: string;
   phone: string;
   name: string | null;
-  email?: string;
-  role: "subscriber" | "admin" | "operator";
-  planTier: string;
-  kycStatus: "none" | "basic" | "full";
-  status: "active" | "onboarding" | "suspended";
+  channel: ChannelType;
+  conversationCount: number;
+  totalPaid: number;
   createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Conversation
+// ---------------------------------------------------------------------------
+
+export interface Conversation {
+  id: string;
+  tenantId: string;
+  customerId: string;
+  customerName: string | null;
+  customerPhone: string;
+  channel: ChannelType;
+  status: "active" | "resolved" | "escalated";
+  lastMessage: string;
+  messageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Message {
+  id: string;
+  conversationId: string;
+  role: "customer" | "assistant" | "owner";
+  content: string;
+  createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Knowledge Base
+// ---------------------------------------------------------------------------
+
+export type KBDocumentCategory =
+  | "reference"     // general docs — policies, guides, terms
+  | "inventory"     // structured lists — rooms, products, vehicles
+  | "catalog"       // menus, price lists, service catalogs
+  | "faq_source"    // bulk FAQ import from spreadsheet
+  | "other";
+
+export interface KBDocument {
+  id: string;
+  tenantId: string;
+  filename: string;
+  mimeType: string;
+  category: KBDocumentCategory;
+  rowCount: number | null;       // for structured files (CSV/Excel)
+  status: "processing" | "indexed" | "failed";
+  chunkCount: number;
+  createdAt: string;
+}
+
+export interface FAQEntry {
+  id: string;
+  tenantId: string;
+  question: string;
+  answer: string;
+  usageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// KB Connectors
+// ---------------------------------------------------------------------------
+
+export type ConnectorProvider = "google_docs" | "google_drive" | "notion" | "dropbox" | "http" | "custom";
+export type ConnectorStatus = "pending" | "active" | "syncing" | "error" | "disabled";
+export type SyncFrequency = "manual" | "hourly" | "daily" | "weekly";
+
+export interface KBConnector {
+  id: string;
+  tenantId: string;
+  provider: ConnectorProvider;
+  name: string;
+  config: Record<string, unknown>;
+  status: ConnectorStatus;
+  lastSyncAt: string | null;
+  lastError: string | null;
+  documentCount: number;
+  syncFrequency: SyncFrequency;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConnectorConfigField {
+  key: string;
+  label: string;
+  type: "text" | "textarea" | "password" | "url" | "select";
+  placeholder?: string;
+  required?: boolean;
+  helpText?: string;
+  options?: { value: string; label: string }[];
+}
+
+export interface ProviderMeta {
+  label: string;
+  description: string;
+  configFields: ConnectorConfigField[];
+}
+
+export interface SyncResult {
+  added: number;
+  updated: number;
+  removed: number;
+  errors: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -104,84 +198,18 @@ export interface Subscriber {
 export interface Transaction {
   id: string;
   tenantId: string;
-  subscriberId: string;
-  subscriberName: string;
-  subscriberPhone: string;
-  type: "stk-push" | "paybill" | "b2c" | "balance";
+  conversationId?: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  type: "stk_push" | "paybill" | "buy_goods" | "b2c";
   amount: number;
-  currency: string;
-  status: "initiated" | "pending" | "completed" | "failed" | "cancelled";
-  mpesaRef?: string;
-  fee?: number;
+  status: "pending" | "completed" | "failed" | "cancelled" | "timeout";
+  mpesaReceipt?: string;
+  accountReference: string;
   description: string;
-  createdAt: string;
+  initiatedAt: string;
   completedAt?: string;
-  timeline?: TransactionEvent[];
-}
-
-export interface TransactionEvent {
-  timestamp: string;
-  event: string;
-  status: "success" | "pending" | "error";
-  details?: string;
-}
-
-// ---------------------------------------------------------------------------
-// Agent Activity Stream (Agentic UX Core Pattern)
-// ---------------------------------------------------------------------------
-
-export type ActivityEventType =
-  | "payment:collected"
-  | "payment:failed"
-  | "subscriber:onboarded"
-  | "workflow:started"
-  | "workflow:completed"
-  | "workflow:error"
-  | "agent:decision"
-  | "agent:escalation"
-  | "system:alert";
-
-export interface ActivityEvent {
-  id: string;
-  type: ActivityEventType;
-  title: string;
-  description: string;
-  timestamp: number;
-  metadata: Record<string, unknown>;
-  subscriberId?: string;
-  subscriberName?: string;
-  agentId?: string;
-  agentName?: string;
-  channelType?: ChannelType;
-}
-
-// ---------------------------------------------------------------------------
-// Workflow (Observability Pattern)
-// ---------------------------------------------------------------------------
-
-export interface Workflow {
-  id: string;
-  tenantId: string;
-  subscriberId: string;
-  subscriberName: string;
-  subAgentId: string;
-  subAgentName: string;
-  status: "running" | "awaiting_input" | "completed" | "error" | "cancelled";
-  steps: WorkflowStep[];
-  startedAt: string;
-  updatedAt: string;
-  completedAt?: string;
-  duration?: number; // ms
-  cost?: number; // credits
-}
-
-export interface WorkflowStep {
-  id: string;
-  label: string;
-  status: "pending" | "running" | "completed" | "error" | "skipped";
-  result?: string;
-  timestamp?: number;
-  duration?: number; // ms
 }
 
 // ---------------------------------------------------------------------------
@@ -203,18 +231,21 @@ export interface ChannelConfig {
 // ---------------------------------------------------------------------------
 
 export interface DashboardStats {
-  activeSubscribers: number;
-  subscriberGrowth: number; // +/- this month
+  totalCustomers: number;
+  customerGrowth: number;
+  totalConversations: number;
+  autoHandledPct: number;
+  escalatedCount: number;
   todayPaymentVolume: number;
   todayPaymentCount: number;
   monthPaymentVolume: number;
-  creditUsed: number;
-  creditLimit: number;
   paymentSuccessRate: number;
+  avgResponseTime: number;
+  conversionRate: number;
 }
 
 // ---------------------------------------------------------------------------
-// Analytics Data Points
+// Analytics
 // ---------------------------------------------------------------------------
 
 export interface ChartDataPoint {
@@ -222,25 +253,130 @@ export interface ChartDataPoint {
   value: number;
 }
 
-export interface DomainAnalytics {
-  domainId: DomainId;
+export interface Analytics {
   period: string;
   paymentSuccessRate: number;
-  avgResponseTime: number;
-  subscriberGrowth: number;
+  avgResponseTime: number | null;
+  autoResolutionRate: number | null;
+  customerGrowth: number;
   totalConversations: number;
-  avgSessionTurns: number;
-  intentAccuracy: number;
-  domainSpecific: Record<string, number>; // e.g., rentCollectionRate, occupancyRate
-  copilot?: {
-    approvalsRequested: number;
-    approvalsGranted: number;
-    approvalsRejected: number;
-    successfulExecutions: number;
-    approvalRate: number;
-    conversionRate: number;
-  };
+  conversionRate: number;
+  topQuestions: Array<{ intent: string; count: number }>;
   paymentTrend: ChartDataPoint[];
   conversationTrend: ChartDataPoint[];
-  copilotExecutionTrend?: ChartDataPoint[];
+  revenueInfluenced: number;
+}
+
+// ---------------------------------------------------------------------------
+// Lead Pipeline
+// ---------------------------------------------------------------------------
+
+export type LeadStage = "new" | "qualified" | "contacted" | "converted" | "lost";
+
+export interface Lead {
+  id: string;
+  name: string | null;
+  phone: string;
+  stage: LeadStage;
+  score: number;
+  channel: ChannelType | string;
+  createdAt: string;
+}
+
+export interface LeadPipeline {
+  total: number;
+  byStage: Record<LeadStage, number>;
+  recentLeads: Lead[];
+  conversionRate: number;
+}
+
+// ---------------------------------------------------------------------------
+// Property (Real Estate Domain)
+// ---------------------------------------------------------------------------
+
+export type PropertyType = "apartment" | "house" | "studio" | "bedsitter" | "land" | "commercial" | "townhouse";
+export type ListingType = "rent" | "sale";
+export type PropertyAvailability = "available" | "reserved" | "rented" | "sold";
+
+export interface Property {
+  id: string;
+  tenantId: string;
+  title: string;
+  description: string | null;
+  propertyType: PropertyType;
+  listingType: ListingType;
+  bedrooms: number;
+  bathrooms: number;
+  price: number;
+  currency: string;
+  locationName: string;
+  locationArea: string | null;
+  amenities: string[];
+  images: string[];
+  agentPhone: string | null;
+  featured: boolean;
+  availability: PropertyAvailability;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Property Viewing (Real Estate Domain)
+// ---------------------------------------------------------------------------
+
+export type ViewingStatus = "scheduled" | "confirmed" | "completed" | "cancelled" | "no_show";
+
+export interface PropertyViewing {
+  id: string;
+  tenantId: string;
+  propertyId: string;
+  subscriberId: string;
+  subscriberPhone: string | null;
+  subscriberName: string | null;
+  viewingDate: string;
+  viewingTime: string;
+  status: ViewingStatus;
+  agentNotes: string | null;
+  createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Tenant Unit (Landlord Domain)
+// ---------------------------------------------------------------------------
+
+export type UnitStatus = "active" | "vacating" | "vacant";
+
+export interface TenantUnit {
+  id: string;
+  tenantId: string;
+  unitNumber: string;
+  customerId: string | null;
+  monthlyRent: number;
+  securityDeposit: number;
+  leaseStart: string | null;
+  leaseEnd: string | null;
+  reminderDay: number;
+  status: UnitStatus;
+}
+
+// ---------------------------------------------------------------------------
+// Maintenance Ticket (Landlord Domain)
+// ---------------------------------------------------------------------------
+
+export type TicketStatus = "open" | "in_progress" | "resolved" | "closed";
+export type TicketCategory = "plumbing" | "electrical" | "structural" | "pest" | "appliance" | "other";
+export type TicketPriority = "low" | "medium" | "high" | "emergency";
+
+export interface MaintenanceTicket {
+  id: string;
+  tenantId: string;
+  unitId: string;
+  subscriberId: string;
+  subscriberPhone: string | null;
+  category: TicketCategory;
+  description: string;
+  priority: TicketPriority;
+  status: TicketStatus;
+  resolvedAt: string | null;
+  createdAt: string;
 }

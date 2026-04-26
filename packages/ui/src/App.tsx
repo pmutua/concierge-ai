@@ -3,21 +3,25 @@ import { Shell } from "@/components/layout/Shell";
 import { lazy, Suspense } from "react";
 
 // ---------------------------------------------------------------------------
-// Lazy-loaded pages — code-split for performance
+// Lazy-loaded pages
 // ---------------------------------------------------------------------------
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
-const AgentBuilder = lazy(() => import("@/pages/AgentBuilder"));
-const Subscribers = lazy(() => import("@/pages/Subscribers"));
+const Conversations = lazy(() => import("@/pages/Conversations"));
+const Customers = lazy(() => import("@/pages/Customers"));
 const Payments = lazy(() => import("@/pages/Payments"));
-const Analytics = lazy(() => import("@/pages/Analytics"));
+const KnowledgeBase = lazy(() => import("@/pages/KnowledgeBase"));
 const Channels = lazy(() => import("@/pages/Channels"));
-const Team = lazy(() => import("@/pages/Team"));
+const Analytics = lazy(() => import("@/pages/Analytics"));
+const Leads = lazy(() => import("@/pages/Leads"));
 const Billing = lazy(() => import("@/pages/Billing"));
 const Settings = lazy(() => import("@/pages/Settings"));
-const Marketplace = lazy(() => import("@/pages/Marketplace"));
 const Onboarding = lazy(() => import("@/pages/Onboarding"));
 const Login = lazy(() => import("@/pages/Login"));
+const Landing = lazy(() => import("@/pages/Landing"));
+const Properties = lazy(() => import("@/pages/Properties"));
+const Viewings = lazy(() => import("@/pages/Viewings"));
+const Units = lazy(() => import("@/pages/Units"));
 
 // ---------------------------------------------------------------------------
 // Loading fallback
@@ -43,25 +47,30 @@ export function App() {
     <Suspense fallback={<PageLoader />}>
       <Routes>
         {/* Public routes */}
+        <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/onboarding" element={<Onboarding />} />
 
         {/* Authenticated shell */}
         <Route element={<Shell />}>
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/agents" element={<AgentBuilder />} />
-          <Route path="/subscribers" element={<Subscribers />} />
+          <Route path="/conversations" element={<Conversations />} />
+          <Route path="/customers" element={<Customers />} />
           <Route path="/payments" element={<Payments />} />
-          <Route path="/analytics" element={<Analytics />} />
+          <Route path="/knowledge-base" element={<KnowledgeBase />} />
           <Route path="/channels" element={<Channels />} />
-          <Route path="/team" element={<Team />} />
+          <Route path="/analytics" element={<Analytics />} />
+          <Route path="/leads" element={<Leads />} />
           <Route path="/billing" element={<Billing />} />
           <Route path="/settings" element={<Settings />} />
-          <Route path="/marketplace" element={<Marketplace />} />
+          {/* Domain-specific routes */}
+          <Route path="/properties" element={<Properties />} />
+          <Route path="/viewings" element={<Viewings />} />
+          <Route path="/units" element={<Units />} />
         </Route>
 
         {/* Catch-all redirect */}
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
   );

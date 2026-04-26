@@ -1,6 +1,5 @@
 import { useAuthStore } from "@/stores/auth";
 import { useTenantStore } from "@/stores/tenant";
-import { useAgentStore } from "@/stores/agents";
 import { useApiWithStore } from "./use-api";
 import { api } from "@/api/client";
 
@@ -10,8 +9,6 @@ import { api } from "@/api/client";
 export function useDashboardData() {
   const tenant = useAuthStore((s) => s.tenant);
   const setStats = useTenantStore((s) => s.setStats);
-  const setAgents = useAgentStore((s) => s.setAgents);
-  const appendActivity = useAgentStore((s) => s.appendActivity);
 
   const stats = useApiWithStore(
     tenant ? () => api.getDashboardStats(tenant.id) : null,
@@ -19,34 +16,23 @@ export function useDashboardData() {
     [tenant?.id],
   );
 
-  const agents = useApiWithStore(
-    tenant ? () => api.getAgentStatuses(tenant.id).then((r) => r.agents) : null,
-    setAgents,
-    [tenant?.id],
-  );
-
-  const activity = useApiWithStore(
-    tenant ? () => api.getActivityStream(tenant.id).then((r) => r.events) : null,
-    appendActivity,
-    [tenant?.id],
-  );
-
   return {
-    loading: stats.status === "loading" || agents.status === "loading",
-    error: stats.error || agents.error || activity.error,
+    loading: stats.status === "loading",
+    error: stats.error,
+    refetch: stats.refetch,
   };
 }
 
 /**
- * Hook: load subscribers for the active tenant.
+ * Hook: load customers for the active tenant.
  */
-export function useSubscribers() {
+export function useCustomers() {
   const tenant = useAuthStore((s) => s.tenant);
-  const setSubscribers = useTenantStore((s) => s.setSubscribers);
+  const setCustomers = useTenantStore((s) => s.setCustomers);
 
   return useApiWithStore(
-    tenant ? () => api.listSubscribers(tenant.id).then((r) => r.subscribers) : null,
-    setSubscribers,
+    tenant ? () => api.listCustomers(tenant.id).then((r) => r.items) : null,
+    setCustomers,
     [tenant?.id],
   );
 }
@@ -59,23 +45,51 @@ export function useTransactions() {
   const setTransactions = useTenantStore((s) => s.setTransactions);
 
   return useApiWithStore(
-    tenant ? () => api.listTransactions(tenant.id).then((r) => r.transactions) : null,
+    tenant ? () => api.listTransactions(tenant.id).then((r) => r.items) : null,
     setTransactions,
     [tenant?.id],
   );
 }
 
 /**
- * Hook: load sub-agents for the active tenant's domain.
+ * Hook: load conversations for the active tenant.
  */
-export function useSubAgents() {
+export function useConversations(statusFilter?: string) {
   const tenant = useAuthStore((s) => s.tenant);
-  const setSubAgents = useAgentStore((s) => s.setSubAgents);
+  const setConversations = useTenantStore((s) => s.setConversations);
 
   return useApiWithStore(
-    tenant ? () => api.listSubAgents(tenant.domainId).then((r) => r.subAgents) : null,
-    setSubAgents,
-    [tenant?.domainId],
+    tenant ? () => api.listConversations(tenant.id, statusFilter ? { status: statusFilter } : undefined).then((r) => r.items) : null,
+    setConversations,
+    [tenant?.id, statusFilter],
+  );
+}
+
+/**
+ * Hook: load KB documents for the active tenant.
+ */
+export function useKBDocuments() {
+  const tenant = useAuthStore((s) => s.tenant);
+  const setKBDocuments = useTenantStore((s) => s.setKBDocuments);
+
+  return useApiWithStore(
+    tenant ? () => api.listKBDocuments(tenant.id).then((r) => r.items) : null,
+    setKBDocuments,
+    [tenant?.id],
+  );
+}
+
+/**
+ * Hook: load FAQ entries for the active tenant.
+ */
+export function useFAQEntries() {
+  const tenant = useAuthStore((s) => s.tenant);
+  const setFAQEntries = useTenantStore((s) => s.setFAQEntries);
+
+  return useApiWithStore(
+    tenant ? () => api.listFAQs(tenant.id).then((r) => r.items) : null,
+    setFAQEntries,
+    [tenant?.id],
   );
 }
 
@@ -101,8 +115,8 @@ export function useAnalytics(period = "30d") {
   const setAnalytics = useTenantStore((s) => s.setAnalytics);
 
   return useApiWithStore(
-    tenant ? () => api.getAnalytics(tenant.id, tenant.domainId, period) : null,
+    tenant ? () => api.getAnalytics(tenant.id, period) : null,
     setAnalytics,
-    [tenant?.id, tenant?.domainId, period],
+    [tenant?.id, period],
   );
 }

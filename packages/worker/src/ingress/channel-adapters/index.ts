@@ -8,12 +8,14 @@
 
 import type { ChannelAdapter, ChannelType } from "../../shared/types";
 import { whatsappAdapter } from "./whatsapp";
+import { telegramAdapter } from "./telegram";
+import { webAdapter } from "./web";
 
 const adapters: Map<ChannelType, ChannelAdapter> = new Map([
   ["whatsapp", whatsappAdapter],
-  // ["telegram", telegramAdapter],  // TODO: Phase 2
-  // ["ussd", ussdAdapter],          // TODO: Phase 2
-  // ["web", webAdapter],            // TODO: Phase 2
+  ["telegram", telegramAdapter],
+  ["web", webAdapter],
+  // ["sms", smsAdapter],             // TODO: Phase 2 (Africa's Talking)
 ]);
 
 export function getChannelAdapter(channelType: ChannelType): ChannelAdapter | undefined {

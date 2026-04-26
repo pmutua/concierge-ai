@@ -85,6 +85,8 @@ Kynes.ai is one company operating two commercially distinct but architecturally 
 **Kynes MAP — Multi-Agent Platform**
 A platform for deploying autonomous AI agents across 10 East African SME business domains: Hospitality, Real Estate, Healthcare, Retail, Finance/SACCO, Agriculture, Education, HR & Staffing, Logistics, and Legal. Agents operate conversationally across WhatsApp, Telegram, USSD, and Web channels. Each agent is implemented as a Cloudflare Durable Object maintaining persistent per-user conversation state. SMEs configure agents through a no-code builder on Cloudflare Pages (React + TypeScript + shadcn/ui). Third-party developers publish agent templates to a marketplace.
 
+> **Current implementation status:** 5 domains implemented (hotel, clinic, real_estate, landlord, retail). Admin portal has 11 pages: Login, Onboarding, Dashboard, Conversations, Customers, Payments, Knowledge Base, Channels, Analytics, Billing, Settings. No-code agent builder and marketplace are planned for a future phase. Auth persists to localStorage in dev mode.
+
 **LangoPay — Payment Intelligence Agent**
 A payment intelligence agent that executes M-Pesa transactions via natural language in English and Swahili. LangoPay is both a first-party agent within Kynes MAP and a standalone, publicly discoverable A2A-compatible service that any external enterprise agent can integrate. LangoPay holds the single Safaricom ISV certification and is the sole M-Pesa execution layer for the entire platform. This isolation is an architectural constraint, not a product decision — see ADR-02.
 

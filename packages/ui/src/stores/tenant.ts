@@ -1,55 +1,51 @@
 import { create } from "zustand";
 import type {
   DashboardStats,
-  Subscriber,
+  Customer,
   Transaction,
   ChannelConfig,
-  DomainAnalytics,
+  Analytics,
+  Conversation,
+  KBDocument,
+  FAQEntry,
 } from "@/lib/types";
 
 interface TenantState {
-  /** Dashboard aggregate numbers */
   stats: DashboardStats | null;
-  /** Subscriber list */
-  subscribers: Subscriber[];
-  /** Transaction list */
+  customers: Customer[];
   transactions: Transaction[];
-  /** Channel configs */
   channels: ChannelConfig[];
-  /** Domain analytics */
-  analytics: DomainAnalytics | null;
-  /** Loading flags */
-  loadingStats: boolean;
-  loadingSubscribers: boolean;
-  loadingTransactions: boolean;
+  analytics: Analytics | null;
+  conversations: Conversation[];
+  kbDocuments: KBDocument[];
+  faqEntries: FAQEntry[];
   /** Actions */
   setStats: (stats: DashboardStats) => void;
-  setSubscribers: (s: Subscriber[]) => void;
+  setCustomers: (c: Customer[]) => void;
   setTransactions: (t: Transaction[]) => void;
   setChannels: (c: ChannelConfig[]) => void;
-  setAnalytics: (a: DomainAnalytics) => void;
-  setLoading: (key: "stats" | "subscribers" | "transactions", v: boolean) => void;
+  setAnalytics: (a: Analytics) => void;
+  setConversations: (c: Conversation[]) => void;
+  setKBDocuments: (d: KBDocument[]) => void;
+  setFAQEntries: (f: FAQEntry[]) => void;
 }
 
 export const useTenantStore = create<TenantState>((set) => ({
   stats: null,
-  subscribers: [],
+  customers: [],
   transactions: [],
   channels: [],
   analytics: null,
-  loadingStats: false,
-  loadingSubscribers: false,
-  loadingTransactions: false,
+  conversations: [],
+  kbDocuments: [],
+  faqEntries: [],
 
   setStats: (stats) => set({ stats }),
-  setSubscribers: (subscribers) => set({ subscribers }),
+  setCustomers: (customers) => set({ customers }),
   setTransactions: (transactions) => set({ transactions }),
   setChannels: (channels) => set({ channels }),
   setAnalytics: (analytics) => set({ analytics }),
-
-  setLoading: (key, v) => {
-    if (key === "stats") set({ loadingStats: v });
-    else if (key === "subscribers") set({ loadingSubscribers: v });
-    else set({ loadingTransactions: v });
-  },
+  setConversations: (conversations) => set({ conversations }),
+  setKBDocuments: (kbDocuments) => set({ kbDocuments }),
+  setFAQEntries: (faqEntries) => set({ faqEntries }),
 }));

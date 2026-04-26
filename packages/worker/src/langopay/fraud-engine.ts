@@ -81,5 +81,24 @@ export async function evaluateFraud(env: Env, input: FraudInput): Promise<FraudE
   }
 
   const decision = score >= 80 ? "block" : score >= 50 ? "review" : "allow";
+
+  // KDPA Section 35: Log automated fraud decision for transparency & appeals
+  if (decision !== "allow") {
+    void env.PLATFORM_DB.prepare(
+      `INSERT INTO automated_decisions (id, subscriber_id, tenant_id, decision_type, decision_result, confidence, explanation, appealable)
+       VALUES (?, ?, ?, 'fraud_block', ?, ?, ?, 1)`,
+    )
+      .bind(
+        `ad_${crypto.randomUUID().slice(0, 12)}`,
+        input.subscriberId,
+        input.tenantId,
+        decision,
+        score / 100,
+        `Fraud score ${score}/100 → "${decision}". Flags: ${flags.map(f => f.reason).join("; ")}`,
+      )
+      .run()
+      .catch(() => {});
+  }
+
   return { decision, score, flags };
 }

@@ -32,6 +32,16 @@ webhooks.get("/whatsapp", async (c) => {
   return handleInboundWebhook(c.req.raw, "whatsapp", c.env);
 });
 
+// WhatsApp inbound messages (POST)
+webhooks.post("/whatsapp", async (c) => {
+  return handleInboundWebhook(c.req.raw, "whatsapp", c.env);
+});
+
+// Telegram webhook (POST only — no GET verification needed)
+webhooks.post("/telegram", async (c) => {
+  return handleInboundWebhook(c.req.raw, "telegram", c.env);
+});
+
 webhooks.post("/paystack", async (c) => {
   if (!c.env.PAYSTACK_WEBHOOK_SECRET || c.env.PAYSTACK_WEBHOOK_SECRET.trim().length === 0) {
     return c.json({ error: "Paystack webhook secret not configured" }, 500);

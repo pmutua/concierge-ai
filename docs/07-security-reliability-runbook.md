@@ -410,6 +410,40 @@ Kynes.ai treats payment compliance as a core operating function. LangoPay is the
 - Complete compliance KPI dashboard in monthly board pack
 - Run at least one compliance tabletop exercise and record outcomes
 
+### 5.8 KDPA (Kenya Data Protection Act 2019) Implementation
+
+**Status:** Implemented in migration 0012 and worker code (April 2026).
+
+**Database tables:**
+- `consent_records` — Tracks all consent decisions per subscriber (scope, given/withdrawn, policy version, collection method)
+- `data_subject_requests` — Full DSAR lifecycle (access, export, erasure, rectification, objection)
+- `data_breaches` — Breach registry with ODPC notification tracking and 72-hour timer
+- `automated_decisions` — AI/automated decision log per §35 (lead scoring, fraud detection, churn analysis)
+- `retention_schedule` — Data retention policy by data type (seeded with BRD-specified values)
+
+**Worker enforcement:**
+- Subscriber onboarding includes privacy notice and records implicit consent via chat
+- Lead scoring (`lead-qualifier.ts`) respects `profiling_opt_out` flag — skipped when subscriber opts out
+- Automated decisions logged for: lead scoring, fraud detection (non-allow), churn detection (medium/high risk)
+- DSAR processing: `export` gathers all subscriber data to R2 JSON; `erasure` anonymizes PII across tables
+- Public privacy info endpoint: `GET /api/chat/privacy` (no auth required)
+
+**Admin console (`@kynes/admin`):**
+- KDPA Compliance page with 3 tabs: DSAR management, Breach registry, Data retention schedule
+- Platform-wide DSAR overview with pending count
+- Process DSARs (export/erasure) directly from admin UI
+
+**ODPC 72-hour breach notification:**
+- Breach registry tracks `odpc_notified` flag and `odpc_notified_at` timestamp
+- Admin UI displays "No — 72h required" badge for unreported breaches
+
+**Data retention schedule (seeded):**
+- Conversations/messages: 30 days active, archived to R2
+- Redacted PIN segments: 30 days
+- AI model calls / error events: 90 days
+- Audit logs: 90 days D1, archived to R2 for 2 years
+- Transactions / KYC documents / compliance logs: 7 years
+
 
 
 ---

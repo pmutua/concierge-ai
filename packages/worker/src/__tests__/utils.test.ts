@@ -75,13 +75,13 @@ describe("buildSessionKey / parseSessionKey", () => {
   it("round-trips correctly", () => {
     const parts = {
       tenantId: "t_001",
-      domainId: "real-estate",
+      domainId: "hotel",
       channelType: "whatsapp" as const,
       subscriberId: "+254712345678",
     };
 
     const key = buildSessionKey(parts);
-    expect(key).toBe("t_001:real-estate:whatsapp:+254712345678");
+    expect(key).toBe("t_001:hotel:whatsapp:+254712345678");
 
     const parsed = parseSessionKey(key);
     expect(parsed).toEqual(parts);

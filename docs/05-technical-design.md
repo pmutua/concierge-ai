@@ -354,6 +354,28 @@ If user sends a potential PIN (example: "my pin is 1234"):
 
 
 
+### 12.1 KDPA (Kenya Data Protection Act 2019) — Implementation Status
+
+**Migration:** `0012_kdpa_compliance.sql` (applied April 2026)
+
+| Table | Purpose |
+|---|---|
+| `consent_records` | Per-subscriber consent lifecycle (scope, given/withdrawn, policy version, method) |
+| `data_subject_requests` | DSAR workflow (access/export/erasure/rectification/objection → pending/processing/completed/rejected) |
+| `data_breaches` | Breach registry with severity, affected count, ODPC notification tracking |
+| `automated_decisions` | §35 transparency log — lead scoring, fraud flags, churn risk with confidence + explanation |
+| `retention_schedule` | Seeded retention policy per data type (30d–7y) |
+
+**Enforcement points:**
+- `DomainOrchestratorDO`: Checks `profiling_opt_out` before lead scoring; records consent at onboarding; privacy notice in welcome message
+- `lead-qualifier.ts`, `fraud-engine.ts`, `churn-detector.ts`: Log to `automated_decisions` for non-trivial decisions
+- `chat.ts`: Public `GET /api/chat/privacy` endpoint (rights, AI disclosure, controller info)
+- `admin.ts`: ~15 KDPA endpoints for consent CRUD, DSAR processing, breach registry, retention schedule, automated decision log, profiling opt-out, appeal
+
+**Admin UI:** `@kynes/admin` KDPA Compliance page (3 tabs: DSARs, Breaches, Retention)
+
+
+
 ## 13. Observability
 
 
@@ -367,6 +389,31 @@ If user sends a potential PIN (example: "my pin is 1234"):
 > - `correlation_id` (format: `kynes_{timestamp}_{random}`) propagated from ingress to Daraja callback
 
 > - Per-transaction event timeline retrievable by support/compliance via `audit_log` + `payment_events`
+
+
+
+### 13.1 Monitoring Implementation (April 2026)
+
+**Migration:** `0011_monitoring_tables.sql`
+
+| Table | Purpose |
+|---|---|
+| `ai_model_calls` | Tracks every Workers AI invocation — model, call_type, latency_ms, success/fail, error_message |
+| `error_events` | Structured error log — category, severity, message, metadata JSON |
+| `conversation_metrics` | Per-conversation stats — response_time_ms, message_count, auto_resolved, escalated |
+
+**Instrumented in `DomainOrchestratorDO`:**
+- AI calls: intent parsing (domain-config + sub-agent), inline response generation
+- Error tracking: AI failures, sub-agent errors, payment errors
+- Conversation metrics: accurate message counts, resolution status, escalation tracking
+
+**Admin API endpoints:**
+- `GET /admin/platform/ai-calls` — summary, by type, recent calls
+- `GET /admin/platform/errors` — severity filter, category breakdown
+- `GET /admin/platform/agent-performance` — resolution rate, per-tenant stats
+- `GET /admin/tenants/:id/ai-calls` — per-tenant AI call drill-down
+
+**Admin UI pages (`@kynes/admin`):** Agent Performance, AI Calls, Errors
 
 
 
@@ -977,20 +1024,24 @@ CREATE TABLE billing_invoices (
 ### 25.1 Portal Structure
 
 **URL:** `https://app.kynes.ai/{tenantId}/admin`
-**Auth:** CF Access JWT + tenant admin session.
+**Auth:** CF Access JWT + tenant admin session. Dev mode: `dev-token` Bearer + localStorage persistence (`kynes:user`, `kynes:token`, `kynes:tenant`).
 
-| Section | Features | Roles |
-|---|---|---|
-| **Dashboard** | Active subscribers count, today's payments (count + KES total), credit usage bar, open maintenance requests, agent health status | All admin roles |
-| **Agent Builder** | Full No-Code Builder (§21) | `tenant_admin`, `builder:write` |
-| **Subscribers** | List/search subscribers, view profile, view transaction history, view workflow history, manually trigger onboarding invite | `tenant_admin`, `tenant_member` |
-| **Payments** | Transaction list (filterable by date, amount, status, subscriber), payment detail view (timeline with all state transitions), export CSV | `tenant_admin`, `tenant_member` (read-only) |
-| **Analytics** | Domain-specific dashboards (occupancy, collection rate, arrears), payment success rate, agent interaction metrics, NLP accuracy | `tenant_admin` |
-| **Channels** | View connected channels, re-configure WhatsApp/Telegram/USSD/Web, view webhook health, test channel connectivity | `tenant_admin` |
-| **Team** | Invite team members (by email), assign roles, remove access, view audit log of team actions | `tenant_admin` only |
-| **Billing** | Current plan, credit usage, invoices, payment method management, upgrade/downgrade, cancel subscription | `tenant_admin` only |
-| **Settings** | Business profile, branding, payment configuration (paybill/till), notification preferences, sandbox toggle, data export | `tenant_admin` |
-| **Marketplace** | Browse, install, manage installed templates and skill packs | `tenant_admin` |
+| Section | Route | Features | Status |
+|---|---|---|---|
+| **Login** | `/login` | Email-only login; matches email to tenant, redirects to dashboard or onboarding | Implemented |
+| **Onboarding** | `/onboarding` | 5-step wizard to create a new tenant | Implemented |
+| **Dashboard** | `/dashboard` | KPI cards (customers, conversations, payments, response time), secondary metrics, refresh, setup checklist for new tenants | Implemented |
+| **Conversations** | `/conversations` | Split-pane: filterable conversation list + message thread with test reply composer | Implemented |
+| **Customers** | `/customers` | Searchable customer list with desktop table + mobile card layout | Implemented |
+| **Payments** | `/payments` | Transaction list with status + date range filters, CSV export, mobile cards | Implemented |
+| **Knowledge Base** | `/knowledge-base` | Tabbed: document upload (file picker + categories, R2 storage) + FAQ CRUD | Implemented |
+| **Channels** | `/channels` | Channel configs (WhatsApp, Telegram, SMS, Web) with activate/suspend toggle | Implemented |
+| **Analytics** | `/analytics` | Period-selectable KPIs + area charts (Recharts) | Implemented |
+| **Billing** | `/billing` | Plan comparison cards with upgrade confirmation; Enterprise → mailto:sales@kynes.co | Implemented |
+| **Settings** | `/settings` | Tabbed: Business Info, Assistant config (tone, language, escalation, max auto-payment), Branding, Notifications (with save) | Implemented |
+| **Agent Builder** | — | Full No-Code Builder (§21) | Planned (Phase 2) |
+| **Team** | — | Team member management with RBAC | Planned (Phase 2) |
+| **Marketplace** | — | Browse/install agent templates and skill packs | Planned (Phase 2) |
 
 ### 25.2 RBAC Permission Matrix
 

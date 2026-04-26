@@ -6,6 +6,7 @@ import {
   MessageSquare,
   Target,
   Clock,
+  CheckCircle2,
 } from "lucide-react";
 import {
   Card,
@@ -33,11 +34,8 @@ import {
 import { useAuthStore } from "@/stores/auth";
 import { useTenantStore } from "@/stores/tenant";
 import { api } from "@/api/client";
+import { formatKES } from "@/lib/utils";
 
-/**
- * Analytics page — domain-specific metrics, charts, and trend analysis.
- * Implements P2 (Progressive Observability) via data drill-down.
- */
 export default function Analytics() {
   const tenant = useAuthStore((s) => s.tenant);
   const analytics = useTenantStore((s) => s.analytics);
@@ -46,20 +44,16 @@ export default function Analytics() {
 
   useEffect(() => {
     if (!tenant) return;
-    api
-      .getAnalytics(tenant.id, tenant.domainId, period)
-      .then(setAnalytics)
-      .catch(console.error);
+    api.getAnalytics(tenant.id, period).then(setAnalytics).catch(console.error);
   }, [tenant, period, setAnalytics]);
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-semibold">Analytics</h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Domain performance metrics and trends
+            Business performance metrics and trends
           </p>
         </div>
         <Select value={period} onValueChange={setPeriod}>
@@ -77,13 +71,14 @@ export default function Analytics() {
       {analytics ? (
         <>
           {/* KPI Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-            <KPICard icon={TrendingUp} label="Payment Success" value={`${analytics.paymentSuccessRate}%`} />
-            <KPICard icon={Clock} label="Avg Response" value={`${analytics.avgResponseTime.toFixed(1)}s`} />
-            <KPICard icon={Users} label="Subscriber Growth" value={`+${analytics.subscriberGrowth}`} />
-            <KPICard icon={MessageSquare} label="Conversations" value={analytics.totalConversations.toLocaleString()} />
-            <KPICard icon={BarChart3} label="Avg Session Turns" value={analytics.avgSessionTurns.toFixed(1)} />
-            <KPICard icon={Target} label="Intent Accuracy" value={`${analytics.intentAccuracy}%`} />
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-7 gap-4">
+            <KPICard icon={TrendingUp} label="Payment Success" value={`${analytics.paymentSuccessRate ?? 0}%`} />
+            <KPICard icon={Clock} label="Avg Response" value={analytics.avgResponseTime != null ? `${(analytics.avgResponseTime / 1000).toFixed(1)}s` : "—"} />
+            <KPICard icon={CheckCircle2} label="Auto-Resolved" value={analytics.autoResolutionRate != null ? `${analytics.autoResolutionRate}%` : "—"} />
+            <KPICard icon={Users} label="Customer Growth" value={`+${analytics.customerGrowth ?? 0}`} />
+            <KPICard icon={MessageSquare} label="Conversations" value={(analytics.totalConversations ?? 0).toLocaleString()} />
+            <KPICard icon={Target} label="Conversion Rate" value={`${analytics.conversionRate ?? 0}%`} />
+            <KPICard icon={BarChart3} label="Revenue Influenced" value={formatKES(analytics.revenueInfluenced ?? 0)} />
           </div>
 
           {/* Charts */}
@@ -116,7 +111,7 @@ export default function Analytics() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Conversation Trend</CardTitle>
-                <CardDescription>Daily agent conversations</CardDescription>
+                <CardDescription>Daily conversations</CardDescription>
               </CardHeader>
               <CardContent>
                 <ResponsiveContainer width="100%" height={280}>
@@ -139,89 +134,21 @@ export default function Analytics() {
             </Card>
           </div>
 
-          {analytics.copilotExecutionTrend && analytics.copilotExecutionTrend.length > 0 && (
+          {/* Top Questions */}
+          {(analytics.topQuestions?.length ?? 0) > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Copilot Execution Trend</CardTitle>
-                <CardDescription>Daily successful Copilot-initiated executions</CardDescription>
+                <CardTitle className="text-base">Top Customer Intents</CardTitle>
+                <CardDescription>Most frequent conversation topics</CardDescription>
               </CardHeader>
               <CardContent>
-                <ResponsiveContainer width="100%" height={260}>
-                  <AreaChart data={analytics.copilotExecutionTrend}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                    <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="var(--color-muted-foreground)" />
-                    <YAxis tick={{ fontSize: 11 }} stroke="var(--color-muted-foreground)" />
-                    <Tooltip />
-                    <Area
-                      type="monotone"
-                      dataKey="value"
-                      stroke="var(--color-primary)"
-                      fill="var(--color-primary)"
-                      fillOpacity={0.12}
-                      strokeWidth={2}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Domain-specific metrics */}
-          {Object.keys(analytics.domainSpecific).length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Domain-Specific Metrics</CardTitle>
-                <CardDescription className="capitalize">
-                  {analytics.domainId.replace("-", " ")}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  {Object.entries(analytics.domainSpecific).map(([key, val]) => (
-                    <div key={key} className="text-center">
-                      <p className="text-2xl font-bold">{typeof val === "number" && val < 1 ? `${(val * 100).toFixed(0)}%` : val}</p>
-                      <p className="text-xs text-muted-foreground capitalize mt-1">
-                        {key.replace(/([A-Z])/g, " $1").trim()}
-                      </p>
+                <div className="space-y-2">
+                  {analytics.topQuestions.map((q, i) => (
+                    <div key={i} className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground truncate flex-1">{q.intent}</span>
+                      <span className="font-medium ml-4">{q.count}</span>
                     </div>
                   ))}
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {analytics.copilot && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Copilot Conversion Metrics</CardTitle>
-                <CardDescription>Approval and execution funnel for Copilot-initiated actions</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                  <div className="text-center">
-                    <p className="text-2xl font-bold">{analytics.copilot.approvalsRequested}</p>
-                    <p className="text-xs text-muted-foreground mt-1">Approvals Requested</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-2xl font-bold">{analytics.copilot.approvalsGranted}</p>
-                    <p className="text-xs text-muted-foreground mt-1">Approvals Granted</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-2xl font-bold">{analytics.copilot.approvalsRejected}</p>
-                    <p className="text-xs text-muted-foreground mt-1">Approvals Rejected</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-2xl font-bold">{analytics.copilot.successfulExecutions}</p>
-                    <p className="text-xs text-muted-foreground mt-1">Successful Executions</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-2xl font-bold">{analytics.copilot.approvalRate}%</p>
-                    <p className="text-xs text-muted-foreground mt-1">Approval Rate</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-2xl font-bold">{analytics.copilot.conversionRate}%</p>
-                    <p className="text-xs text-muted-foreground mt-1">Execution Conversion</p>
-                  </div>
                 </div>
               </CardContent>
             </Card>
