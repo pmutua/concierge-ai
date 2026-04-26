@@ -229,7 +229,7 @@ Kynes.ai solves all four problems with a single platform:
 **Key capabilities:**
 - No-Code Agent Builder: 12 features, 10 workflow step types (see §7.1)
 - Marketplace: developer-published agent templates and skill packs (see §7.2)
-- Admin Portal: 10-section feature inventory with full RBAC (see §7.5)
+- Admin Portal: 11 implemented pages + 3 planned (Phase 2) with full RBAC (see §7.5)
 - Multi-channel: WhatsApp, Telegram, USSD, Web — all from one builder configuration
 
 ### 6.2 LangoPay — Payment Intelligence Agent
@@ -341,19 +341,24 @@ The No-Code Agent Builder is a React + TypeScript web application on Cloudflare 
 **Priority:** HIGH | **Phase:** 1 | **Source:** 05-technical-design.md §25
 
 **URL:** `https://app.kynes.ai/{tenantId}/admin`
+**Auth:** CF Access JWT (production) / `dev-token` Bearer (dev). State persists to localStorage (`kynes:user`, `kynes:token`, `kynes:tenant`).
 
-| Section | Key Features |
-|---|---|
-| **Dashboard** | Active subscribers, today's payments, credit usage, open issues, agent health |
-| **Agent Builder** | Full No-Code Builder (FR-MAP-01) |
-| **Subscribers** | List/search, view profile, transaction history, workflow history, onboarding invite |
-| **Payments** | Filterable transaction list, payment detail timeline, CSV export |
-| **Analytics** | Domain-specific dashboards, payment success rate, agent interaction metrics, NLP accuracy |
-| **Channels** | Connected channels, re-configure, webhook health, test connectivity |
-| **Team** | Invite members, assign roles, remove access, audit log |
-| **Billing** | Current plan, credit usage, invoices, payment method management, upgrade/downgrade, cancel |
-| **Settings** | Business profile, branding, payment config, notifications, sandbox toggle, data export |
-| **Marketplace** | Browse, install, manage installed templates and skill packs |
+| Section | Route | Key Features | Status |
+|---|---|---|---|
+| **Login** | `/login` | Email-only login; matches email to tenant, redirects to dashboard or onboarding | Implemented |
+| **Onboarding** | `/onboarding` | 5-step wizard to create a new tenant | Implemented |
+| **Dashboard** | `/dashboard` | KPI cards (customers, conversations, payments, response time), refresh, setup checklist for new tenants | Implemented |
+| **Conversations** | `/conversations` | Split-pane: filterable conversation list + message thread with test reply composer | Implemented |
+| **Customers** | `/customers` | Searchable customer list with desktop table + mobile card layout | Implemented |
+| **Payments** | `/payments` | Filterable transaction list (status + date range), CSV export, mobile card layout | Implemented |
+| **Knowledge Base** | `/knowledge-base` | Tabbed: document upload (file picker + categories, R2 storage) + FAQ CRUD | Implemented |
+| **Channels** | `/channels` | Channel configs (WhatsApp, Telegram, SMS, Web) with activate/suspend toggle | Implemented |
+| **Analytics** | `/analytics` | Period-selectable KPIs + area charts (Recharts) | Implemented |
+| **Billing** | `/billing` | Plan comparison cards, upgrade confirmation; Enterprise → mailto:sales@kynes.co | Implemented |
+| **Settings** | `/settings` | Business profile, assistant config (tone, language, escalation, max auto-payment), branding, notifications (with save) | Implemented |
+| **Agent Builder** | — | Full No-Code Builder (FR-MAP-01) | Planned (Phase 2) |
+| **Team** | — | Invite members, assign roles, remove access, audit log | Planned (Phase 2) |
+| **Marketplace** | — | Browse, install, manage installed templates and skill packs | Planned (Phase 2) |
 
 ---
 
