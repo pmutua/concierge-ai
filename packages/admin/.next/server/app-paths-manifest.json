@@ -1,0 +1,11 @@
+{
+  "/(admin)/health/page": "app/(admin)/health/page.js",
+  "/(admin)/agent-performance/page": "app/(admin)/agent-performance/page.js",
+  "/(admin)/audit/page": "app/(admin)/audit/page.js",
+  "/(admin)/tenants/page": "app/(admin)/tenants/page.js",
+  "/(admin)/compliance/page": "app/(admin)/compliance/page.js",
+  "/(admin)/ai-calls/page": "app/(admin)/ai-calls/page.js",
+  "/(admin)/errors/page": "app/(admin)/errors/page.js",
+  "/(admin)/settings/page": "app/(admin)/settings/page.js",
+  "/(admin)/dashboard/page": "app/(admin)/dashboard/page.js"
+}
