@@ -1,20 +1,29 @@
-import { Navigate, Outlet } from "react-router-dom";
-import { CopilotKit, CopilotSidebar } from "@copilotkit/react-core/v2";
-import "@copilotkit/react-core/v2/styles.css";
+import { useEffect } from "react";
+import { Navigate, Outlet, useNavigate } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
 import { useAuthStore } from "@/stores/auth";
-import { useGlobalFrontendTools } from "@/hooks/use-copilot-tools";
-import { useCopilotToolRenderers } from "@/hooks/use-copilot-renderers";
-import { useCopilotInterrupts } from "@/hooks/use-copilot-interrupts";
-import { useCopilotAgentState } from "@/hooks/use-copilot-agent-state";
+import { AdminChatWidget } from "@/components/chat/AdminChatWidget";
+import { api } from "@/api/client";
 
-/** Inner shell — registers CopilotKit hooks (must be inside CopilotKit provider) */
-function ShellContent() {
-  useGlobalFrontendTools();
-  useCopilotToolRenderers();
-  useCopilotInterrupts();
-  useCopilotAgentState();
+/** Root application shell */
+export function Shell() {
+  const user = useAuthStore((s) => s.user);
+  const tenant = useAuthStore((s) => s.tenant);
+  const logout = useAuthStore((s) => s.logout);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!tenant?.id) return;
+    api.getTenant(tenant.id).catch(() => {
+      logout();
+      navigate("/login", { replace: true });
+    });
+  }, [tenant?.id, logout, navigate]);
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -25,50 +34,7 @@ function ShellContent() {
           <Outlet />
         </main>
       </div>
-      <CopilotSidebar
-        defaultOpen={false}
-        header={{ title: "Kynes AI" }}
-        labels={{
-          chatInputPlaceholder: "Ask Kynes AI for insights, actions, or help...",
-          welcomeMessageText: "Hi, I am Kynes AI. I can analyze payments, subscribers, and agent health.",
-          chatDisclaimerText: "AI suggestions are advisory. Review before executing payments or changes.",
-          modalHeaderTitle: "Kynes AI",
-          chatToggleOpenLabel: "Open Kynes AI",
-          chatToggleCloseLabel: "Close Kynes AI",
-          assistantMessageToolbarCopyMessageLabel: "Copy response",
-          assistantMessageToolbarThumbsUpLabel: "Helpful",
-          assistantMessageToolbarThumbsDownLabel: "Not helpful",
-        }}
-      />
+      <AdminChatWidget />
     </div>
-  );
-}
-
-/** Root application shell — CopilotKit provider wraps everything */
-export function Shell() {
-  const user = useAuthStore((s) => s.user);
-  const token = useAuthStore((s) => s.token);
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  return (
-    <CopilotKit
-      runtimeUrl="/api/copilotkit"
-      useSingleEndpoint
-      publicApiKey={import.meta.env.VITE_COPILOTKIT_PUBLIC_API_KEY || undefined}
-      publicLicenseKey={
-        import.meta.env.VITE_COPILOTKIT_PUBLIC_LICENSE_KEY || undefined
-      }
-      properties={{ authorization: token ?? "" }}
-      showDevConsole={import.meta.env.DEV}
-      enableInspector={import.meta.env.DEV}
-      onError={(event) => {
-        console.warn("[CopilotKit]", event.context, event.error);
-      }}
-    >
-      <ShellContent />
-    </CopilotKit>
   );
 }

@@ -216,20 +216,23 @@ Persistent header element showing resource usage:
 
 ## 4. Information Architecture
 
-### 4.1 Admin Portal Navigation (10 Sections)
+### 4.1 Admin Portal Navigation (11 Implemented Pages)
 
 ```
-🏠 Dashboard          — Agent activity stream + quick stats + health
-🤖 Agent Builder      — No-code domain/sub-agent configuration
-👥 Subscribers        — Subscriber management + profiles + history
-💰 Payments           — Transaction list + timeline + exports
-📊 Analytics          — Domain-specific KPI dashboards
-📡 Channels           — WhatsApp/Telegram/USSD/Web configuration
-👤 Team               — Role management + audit log
-💳 Billing            — Plan management + invoices + usage
-⚙️  Settings           — Business profile + branding + payment config
-🛒 Marketplace        — Browse/install sub-agent templates + skill packs
+🏠 Dashboard          — KPI cards + secondary metrics + refresh + setup checklist
+💬 Conversations      — Split-pane: filterable list + message thread + reply composer
+👥 Customers          — Searchable customer list + desktop table + mobile cards
+💰 Payments           — Transaction list + status/date filters + CSV export
+📚 Knowledge Base     — Document upload (R2 storage) + FAQ CRUD
+📡 Channels           — WhatsApp/Telegram/SMS/Web config + activate/suspend
+📊 Analytics          — Period-selectable KPIs + area charts
+💳 Billing            — Plan comparison + upgrade + Enterprise → mailto:sales@kynes.co
+⚙️  Settings           — Business info, assistant config, branding, notifications (with save)
+🔑 Login              — Email-only login + tenant match
+📝 Onboarding         — 5-step tenant creation wizard
 ```
+
+**Planned (Phase 2):** Agent Builder, Team management, Marketplace
 
 ### 4.2 Onboarding Wizard (5 Steps)
 ```
@@ -271,35 +274,32 @@ kynes-map/
       main.tsx                 ← React entry point
       App.tsx                  ← Root layout + router
       api/                     ← API client layer
-        client.ts              ← Typed fetch wrapper
-        hooks.ts               ← React Query-like hooks
+        client.ts              ← Typed fetch wrapper with Bearer auth
       components/
-        ui/                    ← shadcn/ui primitives
+        ui/                    ← 16 shadcn/ui-style primitives + toast + skeleton
         layout/                ← Shell, Sidebar, Header
-        agents/                ← Agent status, activity stream
-        workflows/             ← Timeline, step viewer
-        payments/              ← Transaction list, detail modal
-        subscribers/           ← Subscriber table, profile
+        chat/                  ← AdminChatWidget (test assistant preview)
+      hooks/
+        use-api.ts             ← Generic data-fetching hook (useApi, useApiWithStore)
+        use-tenant-data.ts     ← 8 pre-built hooks (useDashboardData, useCustomers, etc.)
       pages/
         Dashboard.tsx
-        AgentBuilder.tsx
-        Subscribers.tsx
+        Conversations.tsx
+        Customers.tsx
         Payments.tsx
-        Analytics.tsx
+        KnowledgeBase.tsx
         Channels.tsx
-        Team.tsx
+        Analytics.tsx
         Billing.tsx
         Settings.tsx
-        Marketplace.tsx
         Onboarding.tsx         ← 5-step wizard
         Login.tsx
       stores/                  ← Zustand stores
-        auth.ts
+        auth.ts                ← Auth with localStorage persistence
         tenant.ts
-        agents.ts
       lib/
-        utils.ts               ← cn(), formatKES(), etc.
-        constants.ts
+        types.ts               ← Shared TypeScript types
+        utils.ts               ← cn(), formatKES(), timeAgo(), etc.
         types.ts               ← UI-specific types
       hooks/
         useAgent.ts

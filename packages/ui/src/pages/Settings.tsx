@@ -1,5 +1,6 @@
-import { Save, Globe, Palette, Bell, Lock, Database } from "lucide-react";
+import { Save, Globe, Palette, Bell, Bot } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useToast } from "@/components/ui/toast";
 import {
   Card,
   CardContent,
@@ -11,39 +12,99 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useAuthStore } from "@/stores/auth";
 import { api } from "@/api/client";
+import type { TenantSettings } from "@/lib/types";
 
-/**
- * Settings page — tenant branding, notifications, security, data preferences.
- */
 export default function Settings() {
   const tenant = useAuthStore((s) => s.tenant);
-  const [cooldownSeconds, setCooldownSeconds] = useState(5);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const setTenant = useAuthStore((s) => s.setTenant);
+  const { toast } = useToast();
+
+  // Business info
+  const [bizName, setBizName] = useState(tenant?.name ?? "");
+  const [adminEmail, setAdminEmail] = useState(tenant?.adminEmail ?? "");
+  const [adminPhone, setAdminPhone] = useState(tenant?.adminPhone ?? "");
+
+  // Assistant config
+  const [assistantName, setAssistantName] = useState("");
+  const [tone, setTone] = useState<TenantSettings["tone"]>("friendly");
+  const [language, setLanguage] = useState<TenantSettings["language"]>("en");
+  const [welcomeMessage, setWelcomeMessage] = useState("Hello! How can I help you today?");
+  const [escalationThreshold, setEscalationThreshold] = useState(0.3);
+  const [maxAutoPayment, setMaxAutoPayment] = useState(10000);
+
+  // Branding
+  const [brandColor, setBrandColor] = useState("#2563EB");
+
+  // Notifications
+  const [notifPrefs, setNotifPrefs] = useState<Record<string, boolean>>({
+    paymentFailures: true,
+    escalations: true,
+    newCustomers: true,
+    weeklySummary: true,
+  });
 
   useEffect(() => {
     if (!tenant) return;
-    api
-      .getTenantSettings(tenant.id)
-      .then((settings) => setCooldownSeconds(settings.copilotApprovalCooldownSeconds))
-      .catch(() => setSaveMessage("Could not load tenant settings"));
+    setBizName(tenant.name);
+    setAdminEmail(tenant.adminEmail);
+    setAdminPhone(tenant.adminPhone);
+
+    api.getTenantSettings(tenant.id).then((s) => {
+      setAssistantName(s.assistantName);
+      setTone(s.tone);
+      setLanguage(s.language);
+      setWelcomeMessage(s.welcomeMessage);
+      setEscalationThreshold(s.escalationThreshold);
+      setMaxAutoPayment(s.maxAutoPayment);
+      setBrandColor(s.brandColor);
+      if ((s as unknown as Record<string, unknown>).notifications) {
+        setNotifPrefs((s as unknown as Record<string, unknown>).notifications as Record<string, boolean>);
+      }
+    }).catch(() => {});
   }, [tenant]);
 
-  const saveCopilotSettings = async () => {
+  const saveBusinessInfo = async () => {
     if (!tenant) return;
-    const normalized = Math.max(1, Math.min(60, Math.floor(cooldownSeconds || 5)));
     try {
-      const result = await api.updateTenantSettings(tenant.id, {
-        copilotApprovalCooldownSeconds: normalized,
+      await api.updateTenant(tenant.id, { name: bizName, adminEmail, adminPhone });
+      setTenant({ ...tenant, name: bizName, adminEmail, adminPhone });
+      toast("success", "Business info saved");
+    } catch { toast("error", "Failed to save business info"); }
+  };
+
+  const saveAssistantConfig = async () => {
+    if (!tenant) return;
+    try {
+      await api.updateTenantSettings(tenant.id, {
+        assistantName,
+        tone,
+        language,
+        welcomeMessage,
+        escalationThreshold,
+        maxAutoPayment,
+        brandColor,
+        businessHours: null,
       });
-      setCooldownSeconds(result.copilotApprovalCooldownSeconds);
-      setSaveMessage(`Copilot settings saved (${result.copilotApprovalCooldownSeconds}s cooldown)`);
-    } catch {
-      setSaveMessage("Failed to save Copilot settings");
-    }
+      toast("success", "Assistant settings saved");
+    } catch { toast("error", "Failed to save assistant settings"); }
+  };
+
+  const saveNotifications = async () => {
+    if (!tenant) return;
+    try {
+      await api.updateTenantSettings(tenant.id, { notifications: notifPrefs } as unknown as Partial<TenantSettings>);
+      toast("success", "Notification preferences saved");
+    } catch { toast("error", "Failed to save notification preferences"); }
   };
 
   return (
@@ -51,20 +112,20 @@ export default function Settings() {
       <div>
         <h2 className="text-xl font-semibold">Settings</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          Configure your workspace preferences
+          Configure your business and assistant
         </p>
       </div>
 
-      <Tabs defaultValue="general">
+      <Tabs defaultValue="business">
         <TabsList>
-          <TabsTrigger value="general">General</TabsTrigger>
+          <TabsTrigger value="business">Business</TabsTrigger>
+          <TabsTrigger value="assistant">Assistant</TabsTrigger>
           <TabsTrigger value="branding">Branding</TabsTrigger>
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
-          <TabsTrigger value="security">Security</TabsTrigger>
         </TabsList>
 
-        {/* General */}
-        <TabsContent value="general" className="mt-4 space-y-4">
+        {/* Business Info */}
+        <TabsContent value="business" className="mt-4">
           <Card>
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
@@ -76,42 +137,80 @@ export default function Settings() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="bizName">Business Name</Label>
-                  <Input id="bizName" defaultValue={tenant?.name ?? ""} />
+                  <Input id="bizName" value={bizName} onChange={(e) => setBizName(e.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="adminEmail">Admin Email</Label>
-                  <Input id="adminEmail" type="email" defaultValue={tenant?.adminEmail ?? ""} />
+                  <Input id="adminEmail" type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="adminPhone">Admin Phone</Label>
-                  <Input id="adminPhone" defaultValue={tenant?.adminPhone ?? ""} />
+                  <Input id="adminPhone" value={adminPhone} onChange={(e) => setAdminPhone(e.target.value)} />
                 </div>
               </div>
-              <Button>
-                <Save className="h-4 w-4 mr-2" />
-                Save Changes
+              <Button onClick={saveBusinessInfo}>
+                <Save className="h-4 w-4 mr-2" /> Save Changes
               </Button>
             </CardContent>
           </Card>
+        </TabsContent>
 
-          {/* Data & Storage */}
+        {/* Assistant Config */}
+        <TabsContent value="assistant" className="mt-4">
           <Card>
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
-                <Database className="h-4 w-4 text-muted-foreground" />
-                Data & Storage
+                <Bot className="h-4 w-4 text-muted-foreground" />
+                Assistant Configuration
               </CardTitle>
-              <CardDescription>Manage exported data and conversation storage</CardDescription>
+              <CardDescription>Control how your AI assistant behaves</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm">Retain conversation history</span>
-                <Switch defaultChecked />
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="assistantName">Assistant Name</Label>
+                  <Input id="assistantName" placeholder="e.g., Amani" value={assistantName} onChange={(e) => setAssistantName(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Tone</Label>
+                  <Select value={tone} onValueChange={(v) => setTone(v as TenantSettings["tone"])}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="friendly">Friendly</SelectItem>
+                      <SelectItem value="formal">Formal</SelectItem>
+                      <SelectItem value="casual">Casual</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Language</Label>
+                  <Select value={language} onValueChange={(v) => setLanguage(v as TenantSettings["language"])}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="en">English</SelectItem>
+                      <SelectItem value="sw">Swahili</SelectItem>
+                      <SelectItem value="both">Both</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="escalation">Escalation Sensitivity</Label>
+                  <Input id="escalation" type="number" min={0} max={1} step={0.05} value={escalationThreshold} onChange={(e) => setEscalationThreshold(Number(e.target.value))} />
+                  <p className="text-[10px] text-muted-foreground">Low (0.1) = escalate more often to a human · High (0.9) = AI handles more on its own</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="maxPay">Max Auto-Payment (KES)</Label>
+                  <Input id="maxPay" type="number" value={maxAutoPayment} onChange={(e) => setMaxAutoPayment(Number(e.target.value))} />
+                  <p className="text-[10px] text-muted-foreground">Payments above this amount will need your approval</p>
+                </div>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm">Auto-export monthly reports</span>
-                <Switch />
+              <div className="space-y-2">
+                <Label htmlFor="welcomeMsg">Welcome Message</Label>
+                <Input id="welcomeMsg" value={welcomeMessage} onChange={(e) => setWelcomeMessage(e.target.value)} />
               </div>
+              <Button onClick={saveAssistantConfig}>
+                <Save className="h-4 w-4 mr-2" /> Save Assistant Settings
+              </Button>
             </CardContent>
           </Card>
         </TabsContent>
@@ -124,25 +223,17 @@ export default function Settings() {
                 <Palette className="h-4 w-4 text-muted-foreground" />
                 Brand Customization
               </CardTitle>
-              <CardDescription>Customize your agent's appearance for subscribers</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="brandColor">Brand Color</Label>
-                  <div className="flex items-center gap-2">
-                    <Input id="brandColor" defaultValue="#2563EB" className="flex-1" />
-                    <div className="h-10 w-10 rounded-md bg-primary border border-border" />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="welcomeMsg">Welcome Message</Label>
-                  <Input id="welcomeMsg" defaultValue="Welcome to our service! How can I help?" />
+              <div className="space-y-2">
+                <Label htmlFor="brandColor">Brand Color</Label>
+                <div className="flex items-center gap-2">
+                  <Input id="brandColor" value={brandColor} onChange={(e) => setBrandColor(e.target.value)} className="flex-1 max-w-xs" />
+                  <div className="h-10 w-10 rounded-md border border-border" style={{ backgroundColor: brandColor }} />
                 </div>
               </div>
-              <Button>
-                <Save className="h-4 w-4 mr-2" />
-                Save Branding
+              <Button onClick={saveAssistantConfig}>
+                <Save className="h-4 w-4 mr-2" /> Save Branding
               </Button>
             </CardContent>
           </Card>
@@ -158,80 +249,23 @@ export default function Settings() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {[
-                "Payment failures",
-                "New subscriber sign-ups",
-                "Agent errors & escalations",
-                "Credit limit warnings",
-                "Weekly summary reports",
-              ].map((label) => (
-                <div key={label} className="flex items-center justify-between">
+              {([
+                ["paymentFailures", "Payment failures"],
+                ["escalations", "Escalated conversations"],
+                ["newCustomers", "New customers"],
+                ["weeklySummary", "Weekly summary reports"],
+              ] as const).map(([key, label]) => (
+                <div key={key} className="flex items-center justify-between">
                   <span className="text-sm">{label}</span>
-                  <Switch defaultChecked />
+                  <Switch
+                    checked={notifPrefs[key] ?? true}
+                    onCheckedChange={(v) => setNotifPrefs({ ...notifPrefs, [key]: v })}
+                  />
                 </div>
               ))}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Security */}
-        <TabsContent value="security" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <Lock className="h-4 w-4 text-muted-foreground" />
-                Security Settings
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">Two-Factor Authentication</p>
-                  <p className="text-xs text-muted-foreground">Require 2FA for all team members</p>
-                </div>
-                <Switch />
-              </div>
-              <Separator />
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">API Key Management</p>
-                  <p className="text-xs text-muted-foreground">Generate and rotate API keys</p>
-                </div>
-                <Button variant="outline" size="sm">Manage Keys</Button>
-              </div>
-              <Separator />
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">Audit Logs</p>
-                  <p className="text-xs text-muted-foreground">View all team actions</p>
-                </div>
-                <Button variant="outline" size="sm">View Logs</Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Copilot Safety Controls</CardTitle>
-              <CardDescription>Prevent duplicate approval commands from being executed too quickly</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2 max-w-xs">
-                <Label htmlFor="copilotCooldown">Approval Cooldown (seconds)</Label>
-                <Input
-                  id="copilotCooldown"
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={cooldownSeconds}
-                  onChange={(e) => setCooldownSeconds(Number(e.target.value || 5))}
-                />
-              </div>
-              <Button onClick={saveCopilotSettings}>
-                <Save className="h-4 w-4 mr-2" />
-                Save Copilot Settings
+              <Button onClick={saveNotifications}>
+                <Save className="h-4 w-4 mr-2" /> Save Notification Preferences
               </Button>
-              {saveMessage && <p className="text-xs text-muted-foreground">{saveMessage}</p>}
             </CardContent>
           </Card>
         </TabsContent>
