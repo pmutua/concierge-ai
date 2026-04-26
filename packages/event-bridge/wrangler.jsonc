@@ -1,0 +1,32 @@
+/**
+ * wrangler.jsonc — Kynes MAP Event Bridge Worker
+ *
+ * Read-only consumer of the Platform D1 audit_log table.
+ * Streams events to CLAW3D via SSE.
+ * Shares the same D1 database binding as @kynes/worker (read-only access).
+ */
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "kynes-event-bridge",
+	"main": "src/index.ts",
+	"compatibility_date": "2025-03-17",
+	"compatibility_flags": ["nodejs_compat"],
+
+	/* ---------- D1 Database (shared, read-only) ---------- */
+	"d1_databases": [
+		{
+			"binding": "PLATFORM_DB",
+			"database_name": "kynes-platform",
+			"database_id": "3a80a694-55fa-474a-aec7-6d49ecbd48fd"
+		}
+	],
+
+	/* ---------- Environment Variables ---------- */
+	"vars": {
+		"ENVIRONMENT": "development",
+		"POLL_INTERVAL_MS": "2000",
+		"ALLOWED_ORIGINS": "http://localhost:3000,http://localhost:3001,http://localhost:5173"
+	}
+	/* ---------- Secrets (set via `wrangler secret put`) ---------- */
+	// EVENT_BRIDGE_SECRET — Bearer token for SSE consumers
+}
