@@ -107,7 +107,10 @@
 		"ENVIRONMENT": "development",
 		"LOG_LEVEL": "info",
 		"DARAJA_BASE_URL": "https://sandbox.safaricom.co.ke",
-		"COPILOT_APPROVAL_COOLDOWN_SECONDS": "5"
+		"DARAJA_ENV": "sandbox",
+		"DARAJA_TRANSACTION_TYPE": "CustomerPayBillOnline",
+		"TELEGRAM_API": "https://api.telegram.org",
+		"ALLOWED_ORIGINS": "http://localhost:3000,http://localhost:5173,http://localhost:3002"
 	}
 	/* ---------- Secrets (set via `wrangler secret put`) ---------- */
 	// WHATSAPP_VERIFY_TOKEN
@@ -121,4 +124,5 @@
 	// DARAJA_SHORTCODE
 	// DARAJA_PASSKEY
 	// DARAJA_CALLBACK_URL
+	// TELEGRAM_BOT_TOKEN
 }

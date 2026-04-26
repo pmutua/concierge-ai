@@ -125,6 +125,14 @@ export async function cfAccessAuth(c: Context<{ Bindings: Env }>, next: Next) {
     return errorResponse("Missing authentication token", 401);
   }
 
+  // Dev-mode bypass: skip CF Access JWT verification in development
+  if (c.env.ENVIRONMENT === "development") {
+    log("warn", "Dev-mode auth bypass active");
+    c.set("adminEmail" as never, "dev@kynes.local");
+    c.set("adminSub" as never, "dev");
+    return next();
+  }
+
   const teamDomain = c.env.CF_ACCESS_TEAM_DOMAIN;
   const aud = c.env.CF_ACCESS_AUD;
 

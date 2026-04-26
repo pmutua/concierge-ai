@@ -4,7 +4,7 @@
 
 import type { Env } from "./env";
 
-export type ChannelType = "whatsapp" | "telegram" | "ussd" | "web";
+export type ChannelType = "whatsapp" | "telegram" | "sms" | "web";
 
 export interface InboundMessage {
   correlationId: string;

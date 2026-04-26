@@ -64,13 +64,13 @@ export const DEFAULT_CURRENCY = "KES";
 export const PLAN_CREDIT_LIMITS: Record<string, number> = {
   starter: 500,
   growth: 5000,
-  professional: 25000,
+  business: 25000,
   enterprise: Infinity,
 };
 
 export const PLAN_SUBSCRIBER_LIMITS: Record<string, number> = {
   starter: 100,
   growth: 1000,
-  professional: 10000,
+  business: 10000,
   enterprise: Infinity,
 };

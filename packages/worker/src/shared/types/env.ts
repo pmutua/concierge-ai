@@ -25,14 +25,17 @@ export interface Env {
   // Workers AI
   AI: Ai;
 
-  // Vars
+  // Vars (non-secret, set in wrangler.jsonc)
   ENVIRONMENT: string;
   LOG_LEVEL: string;
   DARAJA_BASE_URL: string;
+  DARAJA_ENV: string;
+  DARAJA_TRANSACTION_TYPE: string;
+  TELEGRAM_API: string;
+  ALLOWED_ORIGINS?: string;
   PAYSTACK_BASE_URL?: string;
-  COPILOT_APPROVAL_COOLDOWN_SECONDS?: string;
 
-  // Secrets
+  // Secrets (set via `wrangler secret put`)
   WHATSAPP_VERIFY_TOKEN: string;
   WHATSAPP_API_TOKEN: string;
   CF_ACCESS_TEAM_DOMAIN: string;
@@ -53,4 +56,5 @@ export interface Env {
   DARAJA_IDENTIFIER_TYPE?: string;
   PAYSTACK_SECRET_KEY?: string;
   PAYSTACK_WEBHOOK_SECRET?: string;
+  TELEGRAM_BOT_TOKEN: string;
 }
