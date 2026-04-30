@@ -1,4 +1,4 @@
-# Kynes MAP + LangoPay — Implementation & Operations Guide
+# Concierge AI — Technical Design & Implementation Guide
 
 
 
@@ -26,7 +26,7 @@ Owners: Platform Engineering, Payments Engineering, Security, Compliance
 
 
 
-This guide is the **implementation and operations reference** for Kynes MAP + LangoPay. It focuses on:
+This guide is the **implementation and operations reference** for Concierge AI + LangoPay. It focuses on:
 
 
 
@@ -60,7 +60,7 @@ For complete architecture, component specs, SQL schemas, API contracts, fraud ru
 
 
 
-- Kynes MAP domain agents delegating payment tasks to LangoPay via A2A
+- Concierge AI domain agents delegating payment tasks to LangoPay via A2A
 
 - LangoPay MCP tools for model/tool calls
 
@@ -90,7 +90,7 @@ For complete architecture, component specs, SQL schemas, API contracts, fraud ru
 
 
 
-1. Never collect or process M-Pesa PIN in Kynes or LangoPay systems.
+1. Never collect or process M-Pesa PIN in Concierge AI or LangoPay systems.
 
 2. Keep user experience conversational while keeping payment authorization explicit.
 
@@ -138,6 +138,44 @@ For complete architecture, component specs, SQL schemas, API contracts, fraud ru
 
 > - §9.4 Full payment authorization checklist (all 8 gates required before STK Push)
 
+> - §9.5 **RBAC Implementation** — 9 roles, 40 permissions, middleware-enforced on all admin routes
+
+
+
+### 5.1 Admin Route Authorization (Implemented April 2026)
+
+
+
+All 89 admin API routes are protected by a three-stage middleware chain:
+
+
+
+```
+
+cfAccessAuth → resolveRole → requirePermission("permission:name") → handler
+
+```
+
+
+
+- **`resolveRole`** resolves the authenticated user's role within the target tenant.
+
+  Non-members receive `TENANT_AUTHZ_DENIED` + HTTP 403.
+
+- **`requirePermission()`** checks the resolved role against required permissions.
+
+  Insufficient permissions emit `ADMIN_PERMISSION_DENIED` + HTTP 403.
+
+
+
+Role-permission mapping is defined in `packages/worker/src/shared/types/permissions.ts`.
+
+Middleware implementation: `packages/worker/src/ingress/middleware/permissions.ts`.
+
+
+
+Tests: `packages/worker/src/__tests__/permissions.test.ts` (18 test cases covering role hierarchy, permission checks, legacy role mapping, and tenant isolation contracts).
+
 
 
 **Token TTL Reference:**
@@ -150,7 +188,7 @@ For complete architecture, component specs, SQL schemas, API contracts, fraud ru
 
 | Daraja OAuth access token | 3599 seconds | KV (`daraja_token_{env}`) | Matches Daraja's `expires_in` response; re-fetched on KV miss or 401 |
 
-| Internal A2A JWT (Kynes-issued) | 600 seconds (`expires_in: 600`) | Not cached; issued per session | `exp ≤ iat + 900` enforced; short TTL limits blast radius |
+| Internal A2A JWT (Concierge-issued) | 600 seconds (`expires_in: 600`) | Not cached; issued per session | `exp ≤ iat + 900` enforced; short TTL limits blast radius |
 
 | Web session JWT | 1800 seconds | Client-side | Refresh token: 604800s (7 days) |
 
@@ -166,7 +204,7 @@ For complete architecture, component specs, SQL schemas, API contracts, fraud ru
 
 
 
-- Kynes/LangoPay must never request or accept M-Pesa PIN in chat.
+- Concierge AI/LangoPay must never request or accept M-Pesa PIN in chat.
 
 - PIN entry must happen only in M-Pesa STK prompt on user device.
 
@@ -372,7 +410,7 @@ If user sends a potential PIN (example: "my pin is 1234"):
 - `chat.ts`: Public `GET /api/chat/privacy` endpoint (rights, AI disclosure, controller info)
 - `admin.ts`: ~15 KDPA endpoints for consent CRUD, DSAR processing, breach registry, retention schedule, automated decision log, profiling opt-out, appeal
 
-**Admin UI:** `@kynes/admin` KDPA Compliance page (3 tabs: DSARs, Breaches, Retention)
+**Admin UI:** `@concierge/admin` KDPA Compliance page (3 tabs: DSARs, Breaches, Retention)
 
 
 
@@ -386,7 +424,7 @@ If user sends a potential PIN (example: "my pin is 1234"):
 
 > - Minimum metrics: payment success rate, callback p95, A2A p95/p99, fraud flag rate, PIN disclosure count
 
-> - `correlation_id` (format: `kynes_{timestamp}_{random}`) propagated from ingress to Daraja callback
+> - `correlation_id` (format: `concierge_{timestamp}_{random}`) propagated from ingress to Daraja callback
 
 > - Per-transaction event timeline retrievable by support/compliance via `audit_log` + `payment_events`
 
@@ -413,7 +451,7 @@ If user sends a potential PIN (example: "my pin is 1234"):
 - `GET /admin/platform/agent-performance` — resolution rate, per-tenant stats
 - `GET /admin/tenants/:id/ai-calls` — per-tenant AI call drill-down
 
-**Admin UI pages (`@kynes/admin`):** Agent Performance, AI Calls, Errors
+**Admin UI pages (`@concierge/admin`):** Agent Performance, AI Calls, Errors
 
 
 
@@ -634,13 +672,13 @@ End of Original Document
 
 ## 21. No-Code Agent Builder — Functional Specification
 
-> **Gap G-01 resolved.** This section defines the product requirements for the Kynes MAP No-Code Agent Builder — the primary tool T2 SME admins use to configure, customize, and deploy domain agent suites.
+> **Gap G-01 resolved.** This section defines the product requirements for the Concierge AI No-Code Agent Builder — the primary tool T2 SME admins use to configure, customize, and deploy domain agent suites.
 
 ### 21.1 Overview
 
 The No-Code Agent Builder is a web application hosted on Cloudflare Pages (React + TypeScript + shadcn/ui) that allows T2 tenant admins to configure their domain agent suite without writing code. It is the primary self-service surface for SME onboarding and ongoing agent management.
 
-**URL:** `https://app.kynes.ai/{tenantId}/builder`
+**URL:** `https://app.concierge-ai.co/{tenantId}/builder`
 **Auth:** Tenant admin JWT (CF Access) + RBAC role `tenant_admin` or `tenant_member` with `builder:write` permission.
 
 ### 21.2 Feature Matrix
@@ -709,12 +747,12 @@ builder_versions
 
 ### 22.1 Overview
 
-The Kynes MAP Marketplace connects three audiences:
+The Concierge AI Marketplace connects three audiences:
 - **T2 Tenants** discover and install pre-built agent templates and skill packs to extend their domain suites.
-- **Third-Party Developers** publish agent templates and skill packs, earning 80% of revenue (Kynes takes 20% commission).
-- **Kynes Platform** curates, reviews, and hosts marketplace content.
+- **Third-Party Developers** publish agent templates and skill packs, earning 80% of revenue (Concierge AI takes 20% commission).
+- **Concierge AI Platform** curates, reviews, and hosts marketplace content.
 
-**URL:** `https://app.kynes.ai/marketplace`
+**URL:** `https://app.concierge-ai.co/marketplace`
 **Revenue stream:** $0 Year 1, $36K Year 2, $216K Year 3 (08-yc-master-plan.md §5.1, stream #3).
 
 ### 22.2 Marketplace Entities
@@ -738,7 +776,7 @@ Developer Registration
   └─ Account created with status = 'pending_review'
        │
        ▼
-Kynes Review (manual, <48h SLA)
+Concierge AI Review (manual, <48h SLA)
   │
   ├─ Approved → status = 'active'; can publish listings
   └─ Rejected → feedback provided; can re-apply
@@ -755,7 +793,7 @@ Publish Listing
 Listing Review (automated + manual, <72h SLA)
   │
   ├─ Automated: lint workflow steps, check tool references resolve, validate skill pack structure
-  ├─ Manual: Kynes team reviews prompts for safety, tests in sandbox
+  ├─ Manual: Concierge AI team reviews prompts for safety, tests in sandbox
   ├─ Approved → status = 'published'; visible in marketplace
   └─ Rejected → feedback with specific issues; can resubmit
        │
@@ -763,7 +801,7 @@ Listing Review (automated + manual, <72h SLA)
 Revenue Collection
   │
   ├─ On each tenant install (paid listing): Paystack charges tenant via card/M-Pesa
-  ├─ Kynes retains 20% commission
+  ├─ Concierge AI retains 20% commission
   └─ Developer receives 80% payout via LangoPay B2C (monthly, minimum KES 500)
 ```
 
@@ -842,7 +880,7 @@ CREATE TABLE marketplace_installs (
 ```
 STAGE 1: DISCOVERY & SIGNUP
   │
-  ├─ Founder-led demo OR self-service at https://app.kynes.ai/signup
+  ├─ Founder-led demo OR self-service at https://app.concierge-ai.co/signup
   ├─ SME provides: business name, admin name, phone, email, business type
   ├─ Admin creates account → OTP verification → account created with plan = 'free' (30-day trial)
   └─ Tenant record created in Platform D1 (`tenants` table)
@@ -900,7 +938,7 @@ STAGE 5: FIRST SUBSCRIBER ACTIVATION
 
 | ID | As a... | I want to... | So that... | Acceptance Criteria |
 |---|---|---|---|---|
-| TO-01 | SME Owner | sign up for Kynes MAP in under 5 minutes | I can start configuring my agent quickly | OTP verified; account created; directed to setup wizard |
+| TO-01 | SME Owner | sign up for Concierge AI in under 5 minutes | I can start configuring my agent quickly | OTP verified; account created; directed to setup wizard |
 | TO-02 | SME Owner | connect my WhatsApp Business number | my customers can message my agent | Meta Embedded Signup completes; webhook URL registered; test message received |
 | TO-03 | SME Owner | enter my M-Pesa paybill number | payments from my customers go to my account | Paybill validated; LangoPay A2A credentials provisioned; test STK Push succeeds in sandbox |
 | TO-04 | SME Owner | test my agent in sandbox before going live | I won't embarrass myself with my first customer | Sandbox messages don't trigger real payments; test conversation flows correctly |
@@ -960,8 +998,8 @@ CANCELLED
 
 **Paystack Subscription API** (Card + Direct Debit only — M-Pesa recurring via Daraja STK Push):
 - Card-based subscriptions: Paystack Subscription API with `invoice_limit` matching plan period.
-- M-Pesa recurring: Kynes initiates Daraja STK Push on billing date via DO alarm. NOT Paystack, because Paystack Subscription API does not support M-Pesa recurring billing.
-- Failed subscription charges on Paystack are NOT retried by Paystack. Kynes implements its own retry: Day 0 (fail) → retry Day 1 → retry Day 3 → SUSPENDED.
+- M-Pesa recurring: Concierge AI initiates Daraja STK Push on billing date via DO alarm. NOT Paystack, because Paystack Subscription API does not support M-Pesa recurring billing.
+- Failed subscription charges on Paystack are NOT retried by Paystack. Concierge AI implements its own retry: Day 0 (fail) → retry Day 1 → retry Day 3 → SUSPENDED.
 
 **Credit System:**
 - Agent credits consumed per LLM interaction: 1 credit (Tier 1/2), 2 credits (Tier 3), 3 credits (Tier 4).
@@ -974,8 +1012,8 @@ CANCELLED
 Tenants can optionally charge their own subscribers (T3) a small monthly fee:
 - T2 admin sets subscriber fee (e.g., KES 50/month) in the builder.
 - Monthly Daraja STK Push to subscriber's M-Pesa.
-- Revenue goes to T2 tenant's paybill (not Kynes).
-- Kynes collects a 5% platform fee on T3 subscriber billing.
+- Revenue goes to T2 tenant's paybill (not Concierge AI).
+- Concierge AI collects a 5% platform fee on T3 subscriber billing.
 
 ### 24.5 Data Model
 
@@ -1019,26 +1057,33 @@ CREATE TABLE billing_invoices (
 
 ## 25. Admin Portal Feature Inventory
 
-> **Gap G-06 resolved.** Full feature matrix for the Kynes MAP admin portal, organized by user role.
+> **Gap G-06 resolved.** Full feature matrix for the Concierge AI admin portal, organized by user role.
 
 ### 25.1 Portal Structure
 
-**URL:** `https://app.kynes.ai/{tenantId}/admin`
-**Auth:** CF Access JWT + tenant admin session. Dev mode: `dev-token` Bearer + localStorage persistence (`kynes:user`, `kynes:token`, `kynes:tenant`).
+**Package:** `packages/ui` (React + Vite + Tailwind CSS 4 — 18-page SPA)
+**Auth:** CF Access JWT + tenant admin session. Dev mode: `dev-token` Bearer + localStorage persistence (`concierge:user`, `concierge:token`, `concierge:tenant`).
 
 | Section | Route | Features | Status |
 |---|---|---|---|
 | **Login** | `/login` | Email-only login; matches email to tenant, redirects to dashboard or onboarding | Implemented |
 | **Onboarding** | `/onboarding` | 5-step wizard to create a new tenant | Implemented |
 | **Dashboard** | `/dashboard` | KPI cards (customers, conversations, payments, response time), secondary metrics, refresh, setup checklist for new tenants | Implemented |
+| **Agent Chat** | `/agent` | Direct streaming chat with Concierge AI; inline tool-call visualization (availability, payment, booking); workflow progress bar; human-in-the-loop approval cards | Implemented |
+| **Workflows** | `/workflows` | Scalable workflow list (150+ items): Load More pagination (20/page), search by guest/phone/ID, 4 filter tabs (All/Active/Approval/Done), stats bar, compact collapsible rows with horizontal step progress bars, priority sorting (needs_approval first) | Implemented |
+| **Approvals** | `/approvals` | Scalable approval queue (120+ items): Load More pagination (20/page), search, risk-level badges (high/medium/low), AI recommendations + guest context, priority sorting (high risk first), inline approve/reject, resolved items as compact rows | Implemented |
 | **Conversations** | `/conversations` | Split-pane: filterable conversation list + message thread with test reply composer | Implemented |
 | **Customers** | `/customers` | Searchable customer list with desktop table + mobile card layout | Implemented |
+| **Live Activity** | `/live` | Real-time SSE feed showing bookings, payments, messages, alerts; connection status; quick stats | Implemented |
 | **Payments** | `/payments` | Transaction list with status + date range filters, CSV export, mobile cards | Implemented |
-| **Knowledge Base** | `/knowledge-base` | Tabbed: document upload (file picker + categories, R2 storage) + FAQ CRUD | Implemented |
+| **Knowledge Base** | `/knowledge-base` | Tabbed: document upload (drag-and-drop, file picker + categories, R2 storage) + FAQ CRUD + third-party Connectors (Google Docs, Notion, Dropbox, HTTP) with sync scheduling | Implemented |
 | **Channels** | `/channels` | Channel configs (WhatsApp, Telegram, SMS, Web) with activate/suspend toggle | Implemented |
+| **Leads** | `/leads` | Lead pipeline management | Implemented |
 | **Analytics** | `/analytics` | Period-selectable KPIs + area charts (Recharts) | Implemented |
-| **Billing** | `/billing` | Plan comparison cards with upgrade confirmation; Enterprise → mailto:sales@kynes.co | Implemented |
+| **Billing** | `/billing` | Plan comparison cards with upgrade confirmation; Enterprise → mailto:sales@concierge-ai.co | Implemented |
 | **Settings** | `/settings` | Tabbed: Business Info, Assistant config (tone, language, escalation, max auto-payment), Branding, Notifications (with save) | Implemented |
+| **Landing** | `/` | Public marketing page with floating guest chat widget — visitors can book rooms without login, identify by phone number for M-Pesa STK push | Implemented |
+| **Hotel Demo** | `/demo` | Public hotel booking showcase: room cards, amenities, embedded chat, CTA — demonstrates the guest booking experience end-to-end | Implemented |
 | **Agent Builder** | — | Full No-Code Builder (§21) | Planned (Phase 2) |
 | **Team** | — | Team member management with RBAC | Planned (Phase 2) |
 | **Marketplace** | — | Browse/install agent templates and skill packs | Planned (Phase 2) |
@@ -1134,7 +1179,7 @@ CREATE TABLE billing_invoices (
 
 > **Gap G-09 resolved.** Defines the report catalog by audience tier.
 
-### 28.1 T1 Platform Reports (Kynes Internal)
+### 28.1 T1 Platform Reports (Concierge Internal)
 
 | Report | Description | Frequency | Consumers |
 |---|---|---|---|
@@ -1173,12 +1218,12 @@ CREATE TABLE billing_invoices (
 
 ### 29.1 Overview
 
-The Kynes Developer API enables third-party developers to:
+The Concierge AI Developer API enables third-party developers to:
 1. Build and publish agent templates and skill packs to the Marketplace.
 2. Integrate external systems with tenant agent workflows via webhooks.
 3. Access tenant data (with tenant consent) for analytics and reporting.
 
-**Base URL:** `https://api.kynes.ai/v1/`
+**Base URL:** `https://api.concierge-ai.co/v1/`
 **Auth:** OAuth2 with developer-scoped tokens.
 
 ### 29.2 API Surface
@@ -1194,12 +1239,12 @@ The Kynes Developer API enables third-party developers to:
 
 ### 29.3 SDK (Phase 2)
 
-A TypeScript SDK (`@kynes/sdk`) will be published to npm:
-- Agent template scaffolding CLI (`kynes init template`)
-- Skill pack scaffolding CLI (`kynes init skill-pack`)
-- Local testing sandbox (`kynes dev`)
-- Publish command (`kynes publish`)
-- Template validation (`kynes validate`)
+A TypeScript SDK (`@concierge/sdk`) will be published to npm:
+- Agent template scaffolding CLI (`concierge init template`)
+- Skill pack scaffolding CLI (`concierge init skill-pack`)
+- Local testing sandbox (`concierge dev`)
+- Publish command (`concierge publish`)
+- Template validation (`concierge validate`)
 
 ### 29.4 Agent Template Format
 

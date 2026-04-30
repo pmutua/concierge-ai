@@ -1,4 +1,4 @@
-# Kynes MAP — Worker Runtime & Multi-Tenant Agent Architecture Design
+# Concierge AI — Worker Runtime Design
 
 
 
@@ -34,11 +34,11 @@
 
 2. [Full Context Audit — Everything We Are Building](#2-full-context-audit)
 
-3. [The moltworker → Kynes MAP Pattern Translation](#3-moltworker-pattern-translation)
+3. [The moltworker → Concierge AI Pattern Translation](#3-moltworker-pattern-translation)
 
 4. [The Domain Registry — Open-Ended Scale](#4-domain-registry)
 
-5. [The Two Channel Planes — Kynes-Internal vs Tenant](#5-two-channel-planes)
+5. [The Two Channel Planes — Concierge-Internal vs Tenant](#5-two-channel-planes)
 
 6. [The Agent Runtime Model — Orchestrator + Sub-Agents](#6-agent-runtime-model)
 
@@ -50,7 +50,7 @@
 
 10. [The Data Architecture — Platform DB + Per-Domain DB](#10-data-architecture)
 
-11. [The Kynes Company Agent Layer — Internal Operations](#11-kynes-company-agents)
+11. [The Concierge AI Company Agent Layer — Internal Operations](#11-concierge-company-agents)
 
 12. [The Self-Building Platform — Platform Engineering Agents](#12-self-building-platform)
 
@@ -72,7 +72,7 @@
 
 
 
-This document defines the complete runtime architecture for Kynes MAP — the Worker structure, Durable Object model, channel routing, multi-tenant isolation, domain extensibility, data design, and the Kynes company's own internal agent operations layer.
+This document defines the complete runtime architecture for Concierge AI — the Worker structure, Durable Object model, channel routing, multi-tenant isolation, domain extensibility, data design, and the Concierge AI company's own internal agent operations layer.
 
 
 
@@ -80,7 +80,7 @@ It serves three purposes:
 
 
 
-1. **Pattern translation** — Translates the proven moltworker/OpenClaw patterns (Cloudflare Sandbox + Durable Objects + R2 sync + skills + auth) into Kynes MAP's multi-tenant, multi-domain, multi-sub-agent architecture.
+1. **Pattern translation** — Translates the proven moltworker/OpenClaw patterns (Cloudflare Sandbox + Durable Objects + R2 sync + skills + auth) into Concierge AI's multi-tenant, multi-domain, multi-sub-agent architecture.
 
 
 
@@ -88,7 +88,7 @@ It serves three purposes:
 
 
 
-3. **Internal operations design** — Defines the agent layer that runs Kynes.ai itself as a company: the CEO Agent hierarchy and the Platform Engineering Agents that continuously build the system autonomously with humans in the loop.
+3. **Internal operations design** — Defines the agent layer that runs Concierge AI itself as a company: the CEO Agent hierarchy and the Platform Engineering Agents that continuously build the system autonomously with humans in the loop.
 
 
 
@@ -108,7 +108,7 @@ This document does **not** contain implementation code. It is a design document 
 
 
 
-**Kynes MAP** — Multi-Agent Platform for East African SMEs. Delivers domain-specific AI agent suites across 10+ business domains. Routes via WhatsApp, Telegram, USSD, Web. Every domain is a product suite: an Orchestrator + a set of Sub-Agents each owning a distinct workflow.
+**Concierge AI** — Multi-Agent Platform for East African SMEs. Delivers domain-specific AI agent suites across 10+ business domains. Routes via WhatsApp, Telegram, USSD, Web. Every domain is a product suite: an Orchestrator + a set of Sub-Agents each owning a distinct workflow.
 
 
 
@@ -122,7 +122,7 @@ This document does **not** contain implementation code. It is a design document 
 
 ```
 
-T1 — Kynes.ai Platform
+T1 — Concierge AI Platform
 
      Owns infrastructure, billing, marketplace, company operations
 
@@ -134,7 +134,7 @@ T1 — Kynes.ai Platform
 
 T2 — SME / Business (Tenant)
 
-     The hotel, clinic, landlord, SACCO — pays Kynes SaaS fee
+     The hotel, clinic, landlord, SACCO — pays Concierge AI SaaS fee
 
      Configures their domain suite, adds custom sub-agents
 
@@ -158,11 +158,11 @@ T3 — End-User Subscriber
 
 
 
-**Kynes Internal Channels** — Operated by Kynes.ai directly:
+**Concierge Internal Channels** — Operated by Concierge AI directly:
 
 - LangoPay public WhatsApp (direct user payments, no domain context)
 
-- Kynes Ops Telegram (internal team bot)
+- Concierge Ops Telegram (internal team bot)
 
 - Internal Web dashboard channels
 
@@ -182,7 +182,7 @@ T3 — End-User Subscriber
 
 
 
-The ingress Worker must deterministically know: *"Is this message for Kynes-internal, or for tenant X's domain suite?"*
+The ingress Worker must deterministically know: *"Is this message for Concierge-internal, or for tenant X's domain suite?"*
 
 
 
@@ -230,13 +230,13 @@ DOMAIN SUITE (e.g., Real Estate)
 
          [tenant-custom-sub-agent]    ← optionally added by T2 tenant
 
-         [marketplace-sub-agent]      ← installed from Kynes marketplace
+         [marketplace-sub-agent]      ← installed from Concierge AI marketplace
 
 ```
 
 
 
-**Tenants are not limited to Kynes-provided sub-agents.** A T2 tenant can:
+**Tenants are not limited to Concierge-provided sub-agents.** A T2 tenant can:
 
 - Configure custom sub-agents from the no-code builder
 
@@ -260,7 +260,7 @@ DOMAIN SUITE (e.g., Real Estate)
 
 
 
-moltworker is a Cloudflare Worker that runs OpenClaw (an AI assistant gateway) in a Cloudflare Sandbox container. It demonstrates the exact runtime pattern Kynes MAP needs:
+moltworker is a Cloudflare Worker that runs OpenClaw (an AI assistant gateway) in a Cloudflare Sandbox container. It demonstrates the exact runtime pattern Concierge AI needs:
 
 
 
@@ -278,7 +278,7 @@ moltworker is a Cloudflare Worker that runs OpenClaw (an AI assistant gateway) i
 
 
 
-Kynes MAP adapts these patterns at multi-tenant, multi-domain scale.
+Concierge AI adapts these patterns at multi-tenant, multi-domain scale.
 
 
 
@@ -286,11 +286,11 @@ Kynes MAP adapts these patterns at multi-tenant, multi-domain scale.
 
 
 
-## 3. moltworker → Kynes MAP Pattern Translation
+## 3. moltworker → Concierge AI Pattern Translation
 
 
 
-| moltworker Concept | File / Function | Kynes MAP Equivalent |
+| moltworker Concept | File / Function | Concierge AI Equivalent |
 
 |---|---|---|
 
@@ -316,15 +316,15 @@ Kynes MAP adapts these patterns at multi-tenant, multi-domain scale.
 
 | `MOLTBOT_GATEWAY_TOKEN` (gateway token) | `src/types.ts` | Per-tenant scoped A2A token (Orchestrator → LangoPay) |
 
-| Single `Sandbox` DO binding (wrangler.jsonc) | `wrangler.jsonc` | Multiple DO bindings: `DomainOrchestratorDO`, `WorkflowSubAgentDO`, `KynesInternalAgentDO` |
+| Single `Sandbox` DO binding (wrangler.jsonc) | `wrangler.jsonc` | Multiple DO bindings: `DomainOrchestratorDO`, `WorkflowSubAgentDO`, `ConciergeInternalAgentDO` |
 
-| Hono router (index.ts) | `src/index.ts` | Shared Ingress Worker (Hono) — routes all channels across all tenants + Kynes-internal |
+| Hono router (index.ts) | `src/index.ts` | Shared Ingress Worker (Hono) — routes all channels across all tenants + Concierge-internal |
 
 | `/_admin/*` routes (Cloudflare Access) | `routes/admin.ts` | `/admin/{tenantId}/*` — tenant admin console, CF Access protected |
 
 | `/api/*` routes (device management) | `routes/api.ts` | `/api/{tenantId}/agents/*` — per-tenant agent management, subscriber management |
 
-| `/debug/*` routes | `routes/debug.ts` | `/debug/*` — Kynes-internal only, gated by `KYNES_INTERNAL_SECRET` |
+| `/debug/*` routes | `routes/debug.ts` | `/debug/*` — Concierge-internal only, gated by `CONCIERGE_INTERNAL_SECRET` |
 
 | `start-openclaw.sh` startup script | `start-openclaw.sh` | Per-domain `start-{domain}-orchestrator.sh` (or unified `start-agent.sh` with domain param) |
 
@@ -389,7 +389,7 @@ domain_registry
 
   default_sub_agents JSON             -- list of sub-agent IDs enabled by default
 
-  min_plan        TEXT                -- which Kynes subscription plan required
+  min_plan        TEXT                -- which Concierge AI subscription plan required
 
   created_at      TEXT
 
@@ -427,9 +427,9 @@ sub_agent_registry
 
   access_roles    JSON                -- which subscriber roles can trigger this
 
-  source          TEXT                -- 'kynes' | 'marketplace' | 'custom'
+  source          TEXT                -- 'concierge' | 'marketplace' | 'custom'
 
-  author_id       TEXT                -- NULL for kynes-native; marketplace developer ID
+  author_id       TEXT                -- NULL for concierge-native; marketplace developer ID
 
   schema_version  TEXT
 
@@ -493,7 +493,7 @@ Every inbound message hits the shared Ingress Worker. The first decision is alwa
 
 ```
 
-Is this message destined for a Kynes-internal agent, or a tenant's domain suite?
+Is this message destined for a Concierge-internal agent, or a tenant's domain suite?
 
 ```
 
@@ -501,17 +501,17 @@ Is this message destined for a Kynes-internal agent, or a tenant's domain suite?
 
 This is resolved by the **channel surface identifier** — a combination of the receiving phone number, webhook path, or API key that maps to either:
 
-- A `KynesInternalChannelConfig` record (Kynes company channels)
+- A `ConciergeInternalChannelConfig` record (Concierge AI company channels)
 
 - A `TenantChannelConfig` record (a specific tenant + domain)
 
 
 
-### 5.2 Kynes-Internal Channel Plane
+### 5.2 Concierge-Internal Channel Plane
 
 
 
-Kynes operates its own agents for:
+Concierge AI operates its own agents for:
 
 
 
@@ -521,13 +521,13 @@ Kynes operates its own agents for:
 
 | LangoPay public WhatsApp number | Direct user payments (standalone LangoPay product) | `LangoPayDirectAgentDO` |
 
-| Kynes Ops Telegram bot | Internal team notifications, alerts, approvals | `KynesOpsAgentDO` |
+| Concierge Ops Telegram bot | Internal team notifications, alerts, approvals | `ConciergeOpsAgentDO` |
 
 | CEO Agent channel (internal) | Company-level decisions, approvals | `CEOAgentDO` |
 
 | Platform Engineering channel | Build system, deployment, QA agents | `PlatformEngineeringAgentDO` |
 
-| Kynes Web portal chat | Prospect demos, onboarding of new T2 tenants | `TenantOnboardingAgentDO` |
+| Concierge AI Web portal chat | Prospect demos, onboarding of new T2 tenants | `TenantOnboardingAgentDO` |
 
 
 
@@ -605,7 +605,7 @@ Inbound message
 
 [3] Lookup in channel_surfaces KV (fast lookup)
 
-     → KynesInternalChannelConfig → route to Kynes internal DO
+     → ConciergeInternalChannelConfig → route to Concierge AI internal DO
 
      → TenantChannelConfig        → route to tenant DomainOrchestratorDO
 
@@ -641,15 +641,15 @@ All channel-specific formats are normalized to a single envelope before reaching
 
 NormalizedMessage {
 
-  correlationId:    string         // e.g., "kynes_1741789423_abc123"
+  correlationId:    string         // e.g., "concierge_1741789423_abc123"
 
   channelType:      string         // 'whatsapp' | 'telegram' | 'ussd' | 'web'
 
   channelId:        string         // channel_surfaces.id
 
-  tenantId:         string | null  // null for Kynes-internal
+  tenantId:         string | null  // null for Concierge-internal
 
-  domainId:         string | null  // null for Kynes-internal
+  domainId:         string | null  // null for Concierge-internal
 
   senderId:         string         // phone number / telegram user_id / session
 
@@ -659,7 +659,7 @@ NormalizedMessage {
 
   timestamp:        number
 
-  isKynesInternal:  boolean
+  isConciergeInternal:  boolean
 
   metadata:         Record<string, unknown>  // channel-specific extras
 
@@ -687,7 +687,7 @@ Ingress Worker (stateless Hono router)
 
   │
 
-  ├─── Kynes Internal Plane
+  ├─── Concierge Internal Plane
 
   │     ├─ CEOAgentDO             (1 singleton)
 
@@ -743,7 +743,7 @@ example: "t_abc123:re.onboarding:wf_uuid-v4"
 
 ```
 
-key: "kynes-internal:ceo-agent:singleton"
+key: "concierge-internal:ceo-agent:singleton"
 
 ```
 
@@ -753,9 +753,9 @@ key: "kynes-internal:ceo-agent:singleton"
 
 ```
 
-key: "kynes-internal:dept:{deptId}:{taskId}"
+key: "concierge-internal:dept:{deptId}:{taskId}"
 
-example: "kynes-internal:dept:engineering:task_uuid"
+example: "concierge-internal:dept:engineering:task_uuid"
 
 ```
 
@@ -781,7 +781,9 @@ The Orchestrator is the entry point for every user interaction with a domain. It
 
 6. **Holds conversation context** — maintains the user's session state, recent message history
 
-7. **Handles admin routes** — admin-only operations (protected by tenant admin JWT)
+7. **Builds concierge system prompt** — uses `concierge-prompt.ts` to generate a rich, context-aware system prompt with lead scoring, guest context detection (occasion, group size, urgency, budget tier), and progressive conversation flow (12 steps: detect → qualify → classify → present → refine → add-ons → accessibility → capture → confirm)
+
+8. **Handles admin routes** — admin-only operations (protected by tenant admin JWT)
 
 
 
@@ -937,7 +939,7 @@ Workflow completion or expiry
 
 
 
-Agents in Kynes MAP have two types of tools:
+Agents in Concierge AI have two types of tools:
 
 
 
@@ -1481,7 +1483,7 @@ queryDomainDB(db, table, conditions, tenantId)
 
 
 
-## 11. Kynes Company Agents — Internal Operations Layer
+## 11. Concierge AI Company Agents — Internal Operations Layer
 
 
 
@@ -1489,7 +1491,7 @@ queryDomainDB(db, table, conditions, tenantId)
 
 
 
-Kynes.ai runs its own operations through AI agents in the same infrastructure it provides to customers. This is both a product dogfood practice and a genuine operational model. The company agent hierarchy mirrors a real company org chart.
+Concierge AI runs its own operations through AI agents in the same infrastructure it provides to customers. This is both a product dogfood practice and a genuine operational model. The company agent hierarchy mirrors a real company org chart.
 
 
 
@@ -1497,9 +1499,9 @@ Kynes.ai runs its own operations through AI agents in the same infrastructure it
 
 ┌─────────────────────────────────────────────────────────────────┐
 
-│                    KYNES COMPANY AGENT LAYER                     │
+│                    CONCIERGE COMPANY AGENT LAYER                     │
 
-│                   (Kynes-Internal Channel Plane)                 │
+│                   (Concierge-Internal Channel Plane)                 │
 
 │                                                                  │
 
@@ -1803,7 +1805,7 @@ Human approval required:
 
 
 
-The Kynes platform continuously builds and improves itself through a set of Platform Engineering Agents. These agents operate on the Kynes codebase autonomously, with a defined human approval gate before any production deployment.
+The Concierge AI platform continuously builds and improves itself through a set of Platform Engineering Agents. These agents operate on the Concierge AI codebase autonomously, with a defined human approval gate before any production deployment.
 
 
 
@@ -2071,7 +2073,7 @@ INBOUND MESSAGE
 
   Step 2: Rate limit check (KV-based sliding window per sender)
 
-  Step 3: Resolve channel surface → tenantId or kynes-internal
+  Step 3: Resolve channel surface → tenantId or concierge-internal
 
   Step 4: Normalize to NormalizedMessage
 
@@ -2123,7 +2125,7 @@ INBOUND MESSAGE
 
   Step 10: Validate A2A JWT
 
-    - Verify issuer is trusted Kynes issuer
+    - Verify issuer is trusted Concierge AI issuer
 
     - Verify aud = 'langopay-a2a'
 
@@ -2189,7 +2191,7 @@ INBOUND MESSAGE
 
 ```
 
-kynes-platform-bucket/
+concierge-platform-bucket/
 
   │
 
@@ -2263,7 +2265,7 @@ kynes-platform-bucket/
 
   │
 
-  ├── kynes-internal/
+  ├── concierge-internal/
 
   │     ├── ceo-agent/
 
@@ -2307,7 +2309,7 @@ kynes-platform-bucket/
 
 
 
-moltworker's `buildEnvVars()` function reads from the Worker's env bindings and constructs a record of variables to pass to the container process. Kynes MAP adapts this for per-tenant runtime injection.
+moltworker's `buildEnvVars()` function reads from the Worker's env bindings and constructs a record of variables to pass to the container process. Concierge AI adapts this for per-tenant runtime injection.
 
 
 
@@ -2507,7 +2509,7 @@ buildTenantEnvVars(tenantId, domainId, subAgentId) → TenantEnvVars {
 
 
 
-**Decision:** A singleton CEOAgentDO sits atop the Kynes internal agent hierarchy and serves as the orchestrator for all company operations.
+**Decision:** A singleton CEOAgentDO sits atop the Concierge AI internal agent hierarchy and serves as the orchestrator for all company operations.
 
 
 

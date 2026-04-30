@@ -1,0 +1,51 @@
+# Concierge AI — Codex Configuration
+# See: https://developers.openai.com/codex/config-basic
+
+# Multi-agent: allow up to 4 concurrent subagents for parallel review
+[agents]
+max_threads = 6
+max_depth = 1
+
+# Enable hooks for quality gates
+[features]
+codex_hooks = true
+
+# ─── MCP Servers ──────────────────────────────────────────────────────────────
+# These give Codex access to up-to-date docs and Cloudflare tooling.
+
+# Context7 — Up-to-date library documentation (Hono, Cloudflare Workers, Vitest,
+# React, Tailwind CSS 4, Zod, Zustand, D1, KV, R2, Durable Objects)
+# Free tier: no API key required. Set CONTEXT7_API_KEY for higher rate limits.
+[mcp_servers.context7]
+url = "https://mcp.context7.com/mcp"
+
+# Cloudflare Workers Bindings — Build with D1, KV, R2, AI, Queues, DO primitives
+# Requires OAuth login: run `codex mcp login cloudflare-bindings`
+[mcp_servers.cloudflare-bindings]
+url = "https://bindings.mcp.cloudflare.com/mcp"
+
+# Cloudflare Documentation — Reference docs for Workers runtime, Wrangler, APIs
+# Requires OAuth login: run `codex mcp login cloudflare-docs`
+[mcp_servers.cloudflare-docs]
+url = "https://docs.mcp.cloudflare.com/mcp"
+
+# Cloudflare Observability — Debug logs, analytics, error tracking
+# Requires OAuth login: run `codex mcp login cloudflare-observability`
+[mcp_servers.cloudflare-observability]
+url = "https://observability.mcp.cloudflare.com/mcp"
+enabled = false
+
+# GitHub — PR management, issues, code search (for competition workflow)
+# Requires GITHUB_PERSONAL_ACCESS_TOKEN env var
+[mcp_servers.github]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-github"]
+env_vars = ["GITHUB_PERSONAL_ACCESS_TOKEN"]
+
+# Paystack — Full Paystack API access for payment operations, transactions,
+# customers, subscriptions, transfers. Only test keys (sk_test_*) allowed.
+# See: https://github.com/PaystackOSS/paystack-mcp-server
+[mcp_servers.paystack]
+command = "npx"
+args = ["-y", "@paystack/mcp-server", "--api-key", "${PAYSTACK_TEST_SECRET_KEY}"]
+env_vars = ["PAYSTACK_TEST_SECRET_KEY"]

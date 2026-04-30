@@ -1,10 +1,10 @@
-# Kynes MAP + LangoPay Sequence Diagrams
+# Concierge AI — Sequence Diagrams
 
 Version: 1.0
 Date: March 2026
 Purpose: Implementation-focused sequence flows for channels, auth, payments, and failure handling.
 
-> **Architecture Note:** These diagrams show `DA (Kynes Domain Agent)` as a single participant for clarity. In the current two-DO implementation, `DA` represents the `DomainOrchestratorDO`, which first resolves subscriber identity and then dispatches to a `WorkflowSubAgentDO` via a **DO stub method call** (`stub.initialize()`). The `WorkflowSubAgentDO` is the actual A2A caller for payment steps. The dispatch layer is collapsed in these diagrams to keep flows readable. See `03-worker-runtime-design.md §6` for the full runtime model.
+> **Architecture Note:** These diagrams show `DA (Concierge Domain Agent)` as a single participant for clarity. In the current two-DO implementation, `DA` represents the `DomainOrchestratorDO`, which first resolves subscriber identity and then dispatches to a `WorkflowSubAgentDO` via a **DO stub method call** (`stub.initialize()`). The `WorkflowSubAgentDO` is the actual A2A caller for payment steps. The dispatch layer is collapsed in these diagrams to keep flows readable. See `03-worker-runtime-design.md §6` for the full runtime model.
 
 ## Diagram 1: WhatsApp Happy Path (C2B STK Push)
 
@@ -13,8 +13,8 @@ sequenceDiagram
     autonumber
     participant U as User (WhatsApp)
     participant WA as WhatsApp Cloud API
-    participant IG as Kynes Ingress Worker
-    participant DA as Kynes Domain Agent (DO)
+    participant IG as Concierge Ingress Worker
+    participant DA as Concierge Domain Agent (DO)
     participant A2A as LangoPay A2A Server
     participant DRJ as Daraja API
     participant MP as M-Pesa Core
@@ -53,8 +53,8 @@ sequenceDiagram
     autonumber
     participant U as User (Telegram)
     participant TG as Telegram API
-    participant IG as Kynes Ingress Worker
-    participant DA as Kynes Domain Agent
+    participant IG as Concierge Ingress Worker
+    participant DA as Concierge Domain Agent
     participant A2A as LangoPay A2A Server
     participant DRJ as Daraja API
 
@@ -80,8 +80,8 @@ sequenceDiagram
     autonumber
     participant U as User (USSD)
     participant USSD as USSD Gateway
-    participant IG as Kynes Ingress Worker
-    participant DA as Kynes Domain Agent
+    participant IG as Concierge Ingress Worker
+    participant DA as Concierge Domain Agent
     participant A2A as LangoPay A2A Server
     participant DRJ as Daraja API
 
@@ -108,7 +108,7 @@ sequenceDiagram
     autonumber
     participant U as Tenant Admin (Web)
     participant FE as Web Frontend
-    participant API as Kynes API Worker
+    participant API as Concierge API Worker
     participant IAM as Auth Service
     participant DA as Domain Agent
     participant A2A as LangoPay A2A Server
@@ -141,7 +141,7 @@ sequenceDiagram
     autonumber
     participant U as User (WhatsApp/Telegram)
     participant CH as Channel API
-    participant IG as Kynes Ingress Worker
+    participant IG as Concierge Ingress Worker
     participant SEC as Safety/Redaction Middleware
     participant DA as Domain Agent
     participant AUD as Audit/Event Store
@@ -162,7 +162,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant DA as Kynes Domain Agent
+    participant DA as Concierge Domain Agent
     participant TS as Token Service
     participant A2A as LangoPay A2A Server
     participant POL as Policy Engine
@@ -189,7 +189,7 @@ sequenceDiagram
     participant A2A as LangoPay A2A Server
     participant DRJ as Daraja API
     participant Q as Queue
-    participant DA as Kynes Domain Agent
+    participant DA as Concierge Domain Agent
 
     A2A->>DRJ: STK Push
     A2A->>A2A: Start callback timer (30s)
@@ -211,7 +211,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant DA as Kynes Domain Agent
+    participant DA as Concierge Domain Agent
     participant A2A as LangoPay A2A Server
     participant DRJ as Daraja API
     participant Q as Queue/DLQ
@@ -241,7 +241,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant DA as Kynes Domain Agent
+    participant DA as Concierge Domain Agent
     participant A2A as LangoPay A2A Server
     participant DB as Transaction Store
 
@@ -262,7 +262,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant DA as Kynes Domain Agent
+    participant DA as Concierge Domain Agent
     participant A2A as LangoPay A2A Server
     participant FRAUD as Fraud Engine
     participant REV as Manual Review Queue
@@ -287,7 +287,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant API as Kynes API
+    participant API as Concierge API
     participant AUTH as AuthZ Middleware
     participant DB as Data Store
 
@@ -307,7 +307,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant SVC as Service (Kynes/LangoPay)
+    participant SVC as Service (Concierge/LangoPay)
     participant AUD as Audit Log
     participant OPS as Authorized Reviewer
 

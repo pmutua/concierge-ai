@@ -1,0 +1,48 @@
+# Concierge AI — Codex sandbox rules
+# Prevent destructive operations that could damage the project
+
+# Block force-pushing (could destroy shared history)
+prefix_rule(
+    pattern = ["git", "push", "--force"],
+    decision = "forbidden",
+    justification = "Force push is forbidden. Use --force-with-lease if absolutely necessary.",
+    match = ["git push --force origin main"],
+    not_match = ["git push origin feat/booking"],
+)
+
+# Block hard reset (could lose work)
+prefix_rule(
+    pattern = ["git", "reset", "--hard"],
+    decision = "forbidden",
+    justification = "Hard reset destroys uncommitted work. Use git stash or soft reset.",
+    match = ["git reset --hard HEAD~1"],
+    not_match = ["git reset --soft HEAD~1"],
+)
+
+# Block rm -rf on project root or important dirs
+prefix_rule(
+    pattern = ["rm", "-rf", "/"],
+    decision = "forbidden",
+    justification = "Recursive delete on root is never allowed.",
+)
+
+# Allow npm commands (install, test, build)
+prefix_rule(
+    pattern = ["npm"],
+    decision = "allow",
+    match = ["npm test", "npm run typecheck", "npm ci"],
+)
+
+# Allow npx wrangler commands
+prefix_rule(
+    pattern = ["npx", "wrangler"],
+    decision = "allow",
+    match = ["npx wrangler deploy", "npx wrangler d1 migrations apply kynes-platform --remote"],
+)
+
+# Allow git operations (except destructive ones above)
+prefix_rule(
+    pattern = ["git"],
+    decision = "allow",
+    match = ["git add .", "git commit -m 'feat: add booking'", "git checkout -b feat/mpesa"],
+)

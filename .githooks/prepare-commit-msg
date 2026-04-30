@@ -1,0 +1,48 @@
+#!/bin/bash
+# Smart AI attribution hook — prompts for tool used per commit
+# Install: git config core.hooksPath .githooks
+
+MSG_FILE=$1
+COMMIT_SOURCE=$2
+
+# Skip for merge/squash/amend commits
+if [ "$COMMIT_SOURCE" = "merge" ] || [ "$COMMIT_SOURCE" = "squash" ]; then
+  exit 0
+fi
+
+# Only prompt in interactive mode (not CI)
+if [ ! -t 0 ]; then
+  exit 0
+fi
+
+GIT_EMAIL=$(git config user.email)
+
+echo ""
+echo "Select AI tool used (if any):"
+echo "  1) Codex"
+echo "  2) Claude"
+echo "  3) Copilot"
+echo "  4) None — just me ($GIT_EMAIL)"
+echo -n "> "
+
+read -r choice </dev/tty
+
+case $choice in
+  1)
+    AUTHOR="Co-Authored-By: codex <codex@openai.com>"
+    ;;
+  2)
+    AUTHOR="Co-Authored-By: claude <claude@anthropic.com>"
+    ;;
+  3)
+    AUTHOR="Co-Authored-By: copilot <copilot@github.com>"
+    ;;
+  *)
+    AUTHOR=""
+    ;;
+esac
+
+if [ -n "$AUTHOR" ] && ! grep -q "$AUTHOR" "$MSG_FILE"; then
+  echo "" >> "$MSG_FILE"
+  echo "$AUTHOR" >> "$MSG_FILE"
+fi

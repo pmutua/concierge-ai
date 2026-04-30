@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/stop_verify.py\"",
+            "timeout": 10,
+            "statusMessage": "Checking verification gate"
+          }
+        ]
+      }
+    ]
+  }
+}

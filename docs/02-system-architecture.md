@@ -1,4 +1,4 @@
-# Kynes MAP + LangoPay — Full System Architecture Document
+# Concierge AI — System Architecture
 
 | Field | Value |
 |---|---|
@@ -42,7 +42,7 @@
 
 ### 1.1 Purpose
 
-This document is the definitive engineering reference for the Kynes.ai Multi-Agent Platform (MAP) and LangoPay payment intelligence agent system. It defines the complete architecture — service structure, runtime behaviour, trust model, data model, API contracts, security controls, and scale path — and must be used as the authoritative source of truth for:
+This document is the definitive engineering reference for the Concierge AI autonomous hotel booking system and LangoPay payment intelligence agent. It defines the complete architecture — service structure, runtime behaviour, trust model, data model, API contracts, security controls, and scale path — and must be used as the authoritative source of truth for:
 
 - All implementation planning and technical design decisions
 - Security review and penetration testing scoping
@@ -80,31 +80,39 @@ This document is the definitive engineering reference for the Kynes.ai Multi-Age
 
 ### 2.1 Company and Products
 
-Kynes.ai is one company operating two commercially distinct but architecturally integrated products.
+Concierge AI is one company operating two commercially distinct but architecturally integrated products.
 
-**Kynes MAP — Multi-Agent Platform**
-A platform for deploying autonomous AI agents across 10 East African SME business domains: Hospitality, Real Estate, Healthcare, Retail, Finance/SACCO, Agriculture, Education, HR & Staffing, Logistics, and Legal. Agents operate conversationally across WhatsApp, Telegram, USSD, and Web channels. Each agent is implemented as a Cloudflare Durable Object maintaining persistent per-user conversation state. SMEs configure agents through a no-code builder on Cloudflare Pages (React + TypeScript + shadcn/ui). Third-party developers publish agent templates to a marketplace.
+**Concierge AI — Autonomous Hotel Booking Assistant**
+A fully autonomous AI concierge for East African hotel and guesthouse SMEs. The system handles room bookings, M-Pesa payment collection, guest queries, and lead qualification — operating 24/7 across WhatsApp, Telegram, and Web chat channels with zero manual intervention for routine flows. Human-in-the-loop escalation triggers automatically for high-value decisions (payments > KES 15,000, complaints, refund requests).
 
-> **Current implementation status:** 5 domains implemented (hotel, clinic, real_estate, landlord, retail). Admin portal has 11 pages: Login, Onboarding, Dashboard, Conversations, Customers, Payments, Knowledge Base, Channels, Analytics, Billing, Settings. No-code agent builder and marketplace are planned for a future phase. Auth persists to localStorage in dev mode.
+Each guest conversation is managed by a Cloudflare Durable Object (`DomainOrchestratorDO`) maintaining persistent per-user state. Multi-step workflows (booking, payment, check-in) are handled by `WorkflowSubAgentDO` instances. The hotel owner supervises the system through a React dashboard with real-time visibility into conversations, payments, and agent decisions.
+
+> **Domain Focus:** Hotel booking is the sole implemented domain. The architecture supports future domain expansion but all current features, prompts, workflows, and UI are purpose-built for hospitality.
+
+**Implementation Status:**
+> - **Backend (packages/worker):** 15 feature modules, 7 route handlers, 3 Durable Objects, 15 D1 migrations, 112 passing tests (16 test files)
+> - **Frontend (packages/ui):** 18-page React SPA — Landing, Hotel Demo, Login, Onboarding, Dashboard, Agent Chat, Workflows, Approvals, Conversations, Customers, Live Activity, Payments, Knowledge Base, Channels, Leads, Analytics, Billing, Settings
+> - **Event Bridge (packages/event-bridge):** SSE streaming worker for real-time dashboard updates
+> - **Auth:** localStorage persistence in dev mode; Cloudflare Access + JWT for production
 
 **LangoPay — Payment Intelligence Agent**
-A payment intelligence agent that executes M-Pesa transactions via natural language in English and Swahili. LangoPay is both a first-party agent within Kynes MAP and a standalone, publicly discoverable A2A-compatible service that any external enterprise agent can integrate. LangoPay holds the single Safaricom ISV certification and is the sole M-Pesa execution layer for the entire platform. This isolation is an architectural constraint, not a product decision — see ADR-02.
+A payment intelligence agent that executes M-Pesa transactions via natural language in English and Swahili. LangoPay is both a first-party agent within Concierge AI and a standalone, publicly discoverable A2A-compatible service that any external enterprise agent can integrate. LangoPay holds the single Safaricom ISV certification and is the sole M-Pesa execution layer for the entire platform. This isolation is an architectural constraint, not a product decision — see ADR-02.
 
 ### 2.2 The Two-Product Integration Architecture
 
-The most important architectural fact in this system: **MAP domain agents never call Daraja APIs directly.** Every payment action is delegated to LangoPay via the Agent2Agent (A2A) protocol (Linux Foundation — Google-contributed). MAP agents are A2A clients. LangoPay is the A2A server. No MAP agent holds Daraja credentials.
+The most important architectural fact in this system: **The hotel concierge agent never calls Daraja APIs directly.** Every payment action is delegated to LangoPay via the Agent2Agent (A2A) protocol (Linux Foundation — Google-contributed). The concierge is the A2A client. LangoPay is the A2A server. No concierge component holds Daraja credentials.
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│                      KYNES.AI SYSTEM                           │
+│                      CONCIERGE AI SYSTEM                       │
 │                                                                │
 │  ┌─────────────────────────────────────────────────────────┐   │
-│  │                   KYNES MAP                             │   │
-│  │  10 domain agents | no-code builder | marketplace      │   │
+│  │              HOTEL CONCIERGE LAYER                       │   │
+│  │  Autonomous booking | Lead qualification | HITL escal.  │   │
 │  │                                                         │   │
-│  │  [Hospital Agent] ──────────────────────────────┐       │   │
-│  │  [Hotel Agent]    ── A2A Client ────────────────┤──┐    │   │
-│  │  [Retail Agent]   ──────────────────────────────┘  │    │   │
+│  │  [DomainOrchestratorDO] ── intent routing ──────┐       │   │
+│  │  [WorkflowSubAgentDO]  ── booking pipeline ─────┤──┐    │   │
+│  │  [ConciergeInternalDO] ── internal ops ─────────┘  │    │   │
 │  └────────────────────────────────────────────────────┼────┘   │
 │                                                       │        │
 │                                           A2A delegation       │
@@ -134,7 +142,7 @@ The most important architectural fact in this system: **MAP domain agents never 
 | WhatsApp | Meta Cloud API webhook | HTTPS POST | `wa_id` (E.164 phone) | Medium — phone-bound, not PIN-protected |
 | Telegram | Telegram Bot API webhook | HTTPS POST | Telegram `user_id` | Medium — account-bound |
 | USSD | Africa's Talking / Safaricom gateway | HTTP callback | MSISDN + session ID | High — SIM-bound |
-| Web | Kynes.ai / LangoPay portal | REST + WebSocket | OTP/passkey session | High — strongest in stack |
+| Web | Concierge AI / LangoPay portal | REST + WebSocket | OTP/passkey session | High — strongest in stack |
 
 ### 2.4 WhatsApp Channel Provider — Meta Cloud API (Direct) vs BSP (Infobip)
 
@@ -145,23 +153,23 @@ The most important architectural fact in this system: **MAP domain agents never 
 | **Pricing model** | Per-message (since July 1, 2025). Non-template messages within 24h customer service window are **FREE**. Template messages charged by category + country. Kenya is "Rest of Africa" region. | Meta per-message rates **+ Infobip markup** (contact sales for rates). No public WhatsApp-specific per-message pricing. |
 | **Cost at scale** | Direct access to Meta volume tiers for utility/authentication templates. No middleman margin. | BSP markup on every message adds 15–40% on top of Meta rates (industry estimate). |
 | **Latency** | Worker → Meta `graph.facebook.com` (1 hop) | Worker → Infobip → Meta (2 hops; adds 50–150ms) |
-| **Multi-tenant fit** | Each T2 tenant provisions their own WABA via Meta Embedded Signup. Kynes acts as Tech Provider. Full control over phone number lifecycle. | Infobip manages WABA provisioning. Adds dependency and limits tenant self-service. |
+| **Multi-tenant fit** | Each T2 tenant provisions their own WABA via Meta Embedded Signup. Concierge AI acts as Tech Provider. Full control over phone number lifecycle. | Infobip manages WABA provisioning. Adds dependency and limits tenant self-service. |
 | **Webhook control** | Direct webhook delivery to Cloudflare Worker. HMAC-SHA256 signature verification. Native fit with ingress architecture. | Infobip receives Meta webhooks, re-forwards to your endpoint. Extra latency and failure point. |
 | **Template management** | Full API access to create, edit, categorize templates. | Portal-based template management + API. Some features lag behind Meta's direct API. |
-| **Omnichannel** | WhatsApp only. Other channels need separate integrations (which Kynes already handles: Telegram Bot API, Africa's Talking USSD, Web). | Single vendor for SMS, WhatsApp, Viber, RCS, Email, Voice. Useful if you lack per-channel engineering. |
+| **Omnichannel** | WhatsApp only. Other channels need separate integrations (which Concierge AI already handles: Telegram Bot API, Africa's Talking USSD, Web). | Single vendor for SMS, WhatsApp, Viber, RCS, Email, Voice. Useful if you lack per-channel engineering. |
 | **Free tier** | 1,000 free service conversations/month (legacy); all non-template messages within CSW now free. Developer sandbox included. | 60-day trial, 100 free conversations. |
 | **Graph API version** | Latest stable: **v25.0** (as of March 2026). WhatsApp Cloud API updated with each Graph API release. | Abstracted behind Infobip API; you don't control Graph API version. |
 | **Kenya/Africa support** | Meta Cloud API available globally including Kenya. Webhook delivery from Meta's global infrastructure. | Infobip has Kenya office presence and local sales support. Good for enterprises needing managed services. |
 
-**Why Direct Meta Cloud API is correct for Kynes:**
+**Why Direct Meta Cloud API is correct for Concierge AI:**
 
-1. **Kynes already owns webhook infrastructure** — Cloudflare Workers handle ingress, signature verification, and channel normalization. Infobip's abstraction layer adds zero value.
-2. **Per-message pricing (July 2025) favours inbound-first** — Most Kynes agent interactions start from user messages (inbound). Non-template responses within the 24h customer service window are FREE. Only outbound template messages (reminders, payment confirmations) incur charges.
+1. **Concierge AI already owns webhook infrastructure** — Cloudflare Workers handle ingress, signature verification, and channel normalization. Infobip's abstraction layer adds zero value.
+2. **Per-message pricing (July 2025) favours inbound-first** — Most Concierge AI agent interactions start from user messages (inbound). Non-template responses within the 24h customer service window are FREE. Only outbound template messages (reminders, payment confirmations) incur charges.
 3. **Multi-tenant WABA model** — Each T2 tenant gets their own WhatsApp Business Account via Meta Embedded Signup. Direct integration gives full control over provisioning, phone number management, and template approval per tenant.
 4. **No BSP markup at scale** — At 10K+ monthly template messages across tenants, the 15–40% BSP markup becomes significant recurring cost.
 5. **Latency** — One fewer network hop in the payment confirmation path matters for user experience.
 
-> **When Infobip would make sense:** If Kynes lacked per-channel engineering capacity, or needed a single-vendor omnichannel solution. Since Kynes already integrates WhatsApp/Telegram/USSD/Web at the Worker level with per-channel adapters, this does not apply.
+> **When Infobip would make sense:** If Concierge AI lacked per-channel engineering capacity, or needed a single-vendor omnichannel solution. Since Concierge AI already integrates WhatsApp/Telegram/USSD/Web at the Worker level with per-channel adapters, this does not apply.
 
 ### 2.5 Primary Financial Rail
 
@@ -194,7 +202,7 @@ The following principles are non-negotiable. All design proposals and implementa
 | P1 | **Cloudflare-first — migrate at measured thresholds only** | Nairobi PoP gives sub-20ms edge latency vs 180ms+ from AWS us-east-1. Workers AI provides Llama 3.1 8B/70B inference at near-zero cost (10,000 neurons/day free; $0.011/1K neurons beyond). Migration triggers are explicit and measurable. |
 | P2 | **Explicit trust boundaries at every service crossing** | No implicit trust between any two components. Every boundary crossing requires authentication, authorization, schema validation, and audit event emission. |
 | P3 | **Payment execution isolated in LangoPay** | LangoPay is the only component that may hold Daraja credentials, call Daraja APIs, or execute M-Pesa transactions. This is a hard security and regulatory constraint. |
-| P4 | **PIN never in Kynes/LangoPay systems** | M-Pesa PIN entry happens only on the Safaricom SIM toolkit STK prompt — entirely outside our system boundary. Detection, redaction, and flow invalidation must occur before any persistence. |
+| P4 | **PIN never in Concierge AI/LangoPay systems** | M-Pesa PIN entry happens only on the Safaricom SIM toolkit STK prompt — entirely outside our system boundary. Detection, redaction, and flow invalidation must occur before any persistence. |
 | P5 | **Event-driven and idempotent payment lifecycle** | All payment state transitions are append-only events. Idempotency keys prevent duplicate charges. Callbacks are replay-safe. |
 | P6 | **Observability by default** | Every service emits structured logs with correlation IDs, real-time metrics, and security events. No blind spots in the payment or auth paths. |
 | P7 | **Least privilege everywhere** | User tokens scope to minimum required action. Service tokens scope to specific tenant, agent, and operation type. Admin access requires step-up auth. |
@@ -206,7 +214,7 @@ The following principles are non-negotiable. All design proposals and implementa
 ## 4. Logical Architecture
 
 > **Architecture Update — Domain Agent Model:**
-> The domain agent layer depicted in §4.1 below shows a flat single-agent-per-domain model. This has been superseded by the **Orchestrator + Sub-Agent model** introduced in the Kynes MAP design evolution.
+> The domain agent layer depicted in §4.1 below shows a flat single-agent-per-domain model. This has been superseded by the **Orchestrator + Sub-Agent model** introduced in the Concierge AI design evolution.
 >
 > The current design is:
 > - **`DomainOrchestratorDO`** — resolves subscriber identity, classifies intent, routes to sub-agents
@@ -219,7 +227,7 @@ The following principles are non-negotiable. All design proposals and implementa
 
 ```
 ╔══════════════════════════════════════════════════════════════════════════════════════╗
-║                       KYNES.AI — FULL LOGICAL ARCHITECTURE                          ║
+║                       CONCIERGE AI — FULL LOGICAL ARCHITECTURE                          ║
 ╠══════════════════════════════════════════════════════════════════════════════════════╣
 ║                                                                                      ║
 ║  ┌──────────────────────────────────────────────────────────────────────────────┐    ║
@@ -238,9 +246,8 @@ The following principles are non-negotiable. All design proposals and implementa
 ║  │  Webhook signature verification · Payload normalization · Rate limiting      │    ║
 ║  │  Correlation ID injection · Request routing                                  │    ║
 ║  │                                                                              │    ║
-║  │  /whatsapp/webhook ──────────────▶  MAP domain agent dispatcher              │    ║
-║  │  /telegram/webhook ──────────────▶  MAP domain agent dispatcher              │    ║
-║  │  /ussd/callback    ──────────────▶  USSD session handler                     │    ║
+║  │  /whatsapp/webhook ──────────────▶  Hotel concierge DO dispatcher            │    ║
+║  │  /telegram/webhook ──────────────▶  Hotel concierge DO dispatcher            │    ║
 ║  │  /daraja/callback  ──────────────▶  LangoPay callback handler                │    ║
 ║  │  /a2a              ──────────────▶  LangoPay A2A server                      │    ║
 ║  │  /mcp              ──────────────▶  LangoPay MCP server                      │    ║
@@ -249,37 +256,38 @@ The following principles are non-negotiable. All design proposals and implementa
 ║            ┌─────────────────────┴─────────────────────┐                            ║
 ║            ▼                                           ▼                            ║
 ║  ┌─────────────────────────────┐           ┌──────────────────────────────────────┐  ║
-║  │        KYNES MAP LAYER      │           │           LANGOPAY LAYER             │  ║
+║  │     HOTEL CONCIERGE LAYER   │           │           LANGOPAY LAYER             │  ║
 ║  │                             │           │                                      │  ║
 ║  │  ┌─────────────────────────┐│           │  ┌──────────────────────────────────┐│  ║
-║  │  │ Multi-LLM Router        ││           │  │ A2A Server                       ││  ║
-║  │  │ Tier 1: Llama 8B  (55%) ││           │  │ api.langopay.co/a2a              ││  ║
-║  │  │ Tier 2: Llama 70B (25%) ││           │  │ OAuth2 token validation          ││  ║
-║  │  │ Tier 3: Claude H  (12%) ││           │  │ NLP: intent + amount + target    ││  ║
-║  │  │ Tier 4: GPT-4o/S   (8%) ││           │  └────────────────┬─────────────────┘│  ║
-║  │  └─────────────────────────┘│           │                   │                  │  ║
-║  │                             │           │  ┌────────────────▼─────────────────┐│  ║
-║  │  ┌─────────────────────────┐│           │  │ MCP Server                       ││  ║
-║  │  │ Domain Agents           ││           │  │ api.langopay.co/mcp              ││  ║
-║  │  │ (Durable Objects)       ││           │  │ Tool: send_mpesa                 ││  ║
-║  │  │                         ││           │  │ Tool: pay_bill                   ││  ║
-║  │  │ Hospitality             ││           │  │ Tool: check_balance              ││  ║
-║  │  │ Real Estate             ││           │  │ Tool: check_transaction          ││  ║
-║  │  │ Healthcare              ││  A2A      │  │ Tool: bulk_payroll               ││  ║
-║  │  │ Retail                  ││─────────▶ │  └────────────────┬─────────────────┘│  ║
-║  │  │ Finance/SACCO           ││  delegation│                  │                  │  ║
-║  │  │ Agriculture             ││           │  ┌────────────────▼─────────────────┐│  ║
-║  │  │ Education               ││           │  │ Payment Orchestrator              ││  ║
-║  │  │ HR & Staffing           ││           │  │ Intent → Dedup → Policy → Risk   ││  ║
-║  │  │ Logistics               ││           │  │ → KYC → STK Push → State machine ││  ║
-║  │  │ Legal                   ││           │  └────────────────┬─────────────────┘│  ║
+║  │  │ Workers AI (Llama 8B)   ││           │  │ A2A Server                       ││  ║
+║  │  │ Concierge system prompt ││           │  │ api.langopay.co/a2a              ││  ║
+║  │  │ RAG context injection   ││           │  │ OAuth2 token validation          ││  ║
+║  │  │ Swahili/English NLU     ││           │  │ NLP: intent + amount + target    ││  ║
+║  │  └─────────────────────────┘│           │  └────────────────┬─────────────────┘│  ║
+║  │                             │           │                   │                  │  ║
+║  │  ┌─────────────────────────┐│           │  ┌────────────────▼─────────────────┐│  ║
+║  │  │ Agent Workflows (DOs)   ││           │  │ MCP Server                       ││  ║
+║  │  │                         ││           │  │ api.langopay.co/mcp              ││  ║
+║  │  │ DomainOrchestratorDO    ││           │  │ Tool: send_mpesa                 ││  ║
+║  │  │  → intent routing       ││           │  │ Tool: pay_bill                   ││  ║
+║  │  │  → lead scoring         ││           │  │ Tool: check_balance              ││  ║
+║  │  │  → context detection    ││           │  │ Tool: check_transaction          ││  ║
+║  │  │                         ││  A2A      │  │ Tool: bulk_payroll               ││  ║
+║  │  │ WorkflowSubAgentDO      ││─────────▶ │  └────────────────┬─────────────────┘│  ║
+║  │  │  → booking pipeline     ││  delegation│                  │                  │  ║
+║  │  │  → payment collection   ││           │  ┌────────────────▼─────────────────┐│  ║
+║  │  │  → receipt generation   ││           │  │ Payment Orchestrator              ││  ║
+║  │  │                         ││           │  │ Intent → Dedup → Policy → Risk   ││  ║
+║  │  │ ConciergeInternalDO     ││           │  │ → KYC → STK Push → State machine ││  ║
+║  │  │  → internal operations  ││           │  └────────────────┬─────────────────┘│  ║
 ║  │  └─────────────────────────┘│           │                   │                  │  ║
 ║  │                             │           │  ┌────────────────▼─────────────────┐│  ║
 ║  │  ┌─────────────────────────┐│           │  │ Fraud Engine (10 rules)           ││  ║
-║  │  │ No-Code Agent Builder   ││           │  │ Velocity · Amount · Device ·     ││  ║
-║  │  │ Cloudflare Pages        ││           │  │ Geo · Time · Pattern             ││  ║
-║  │  │ React + TS + shadcn/ui  ││           │  │ Score → Allow / Review / Block   ││  ║
-║  │  └─────────────────────────┘│           │  └────────────────┬─────────────────┘│  ║
+║  │  │ Owner Dashboard (SPA)   ││           │  │ Velocity · Amount · Device ·     ││  ║
+║  │  │ React + Vite + Tailwind ││           │  │ Geo · Time · Pattern             ││  ║
+║  │  │ Agent Chat · Workflows  ││           │  │ Score → Allow / Review / Block   ││  ║
+║  │  │ Approvals · Live Feed   ││           │  └────────────────┬─────────────────┘│  ║
+║  │  └─────────────────────────┘│           │                   │                  │  ║
 ║  └─────────────────────────────┘           │                   │                  │  ║
 ║                                            │  ┌────────────────▼─────────────────┐│  ║
 ║                                            │  │ Daraja Adapter                   ││  ║
@@ -322,12 +330,161 @@ The following principles are non-negotiable. All design proposals and implementa
 
 | Layer | Components | Primary Responsibilities |
 |---|---|---|
-| Channel | WhatsApp Cloud API, Telegram Bot API, USSD Gateway, Web Portal | User-facing message delivery and receipt. All inbound is untrusted. |
+| Channel | WhatsApp Cloud API, Telegram Bot API, Web Chat Widget | Guest-facing message delivery and receipt. All inbound is untrusted. |
 | Ingress | Cloudflare Workers (Hono.js) | Verify webhook signatures, normalize payloads, inject correlation IDs, apply rate limits, route to correct handler |
-| MAP | Domain agent Durable Objects, multi-LLM router, no-code builder, A2A client | Manage domain business logic and conversation state; delegate all payment actions to LangoPay |
-| LangoPay | A2A server, MCP server, payment orchestrator, fraud engine, Daraja adapter | Execute payment workflows; enforce policy and fraud rules; interact with Daraja; stream status to MAP |
+| Hotel Concierge | DomainOrchestratorDO, WorkflowSubAgentDO, ConciergeInternalAgentDO, Workers AI | Autonomous booking conversations, lead qualification, context detection, payment delegation, human-in-the-loop escalation |
+| Owner Dashboard | React SPA (packages/ui), Event Bridge (SSE) | Hotel owner supervision: agent chat, workflow monitoring, approval queue, live activity, payments, analytics |
+| LangoPay | A2A server, MCP server, payment orchestrator, fraud engine, Daraja adapter | Execute payment workflows; enforce policy and fraud rules; interact with Daraja; stream status to concierge |
 | Daraja | Safaricom APIs | Execute M-Pesa operations: STK push, query, B2C, balance, reversal. Source of truth for payment outcomes |
-| Shared Infra | D1, Durable Objects, KV, R2, Queues, AI Gateway, Smile Identity | Cross-cutting persistence, caching, async processing, AI routing, KYC/AML |
+| Shared Infra | D1, Durable Objects, KV, R2, Queues, AI Gateway | Cross-cutting persistence, caching, async processing, AI routing |
+
+### 4.3 Autonomous Agent Workflow Architecture
+
+The concierge operates as a **fully autonomous system with human-in-the-loop escalation**. Routine booking flows complete end-to-end without owner intervention. The owner is pulled in only when the AI's confidence is low or the action exceeds safety thresholds.
+
+#### 4.3.1 Agent Workflow Pipeline
+
+```
+Guest Message (WhatsApp/Telegram/Web)
+       │
+       ▼
+┌──────────────────────────────────────────────────────┐
+│  DomainOrchestratorDO (1 per hotel × guest)          │
+│                                                      │
+│  1. Detect language (English/Swahili/Sheng)          │
+│  2. Detect context (occasion, group size, urgency,   │
+│     budget tier, returning guest)                    │
+│  3. Classify intent (16 hotel intents)               │
+│  4. Compute lead score (+1 to +5 per signal)         │
+│  5. Route to appropriate workflow                    │
+└───────────────────────┬──────────────────────────────┘
+                        │
+         ┌──────────────┼───────────────────────────┐
+         │              │                           │
+    Simple query    Booking flow           Escalation needed
+         │              │                           │
+         ▼              ▼                           ▼
+  Direct AI reply   WorkflowSubAgentDO     Human-in-the-Loop
+  (FAQ, amenities,  (multi-step pipeline)  (Approvals queue)
+   checkout time)        │
+                         │
+              ┌──────────┼──────────────┐
+              │          │              │
+         Check avail.  Select room   Payment
+              │          │              │
+              ▼          ▼              ▼
+         D1 query    Present max    A2A → LangoPay
+         by dates    3 options      → STK Push
+                                    → Receipt
+```
+
+#### 4.3.2 Human-in-the-Loop (HITL) Escalation Rules
+
+The AI operates autonomously UNLESS one of these conditions triggers escalation to the hotel owner's Approvals queue:
+
+| Trigger | Threshold | Owner Action Required |
+|---|---|---|
+| Payment amount | > KES 15,000 | Approve/reject with one click |
+| Refund request | Any amount | Review reason + approve/reject |
+| Complaint | Detected by intent classifier | Review + respond or delegate |
+| Talk to human | Explicit guest request | Take over conversation |
+| Low confidence | AI uncertainty score > 0.7 | Provide guidance or take over |
+| Special request | Non-standard (airport pickup, late checkout) | Approve/reject + set price |
+
+**Escalation flow:**
+1. AI detects escalation trigger during conversation
+2. Guest receives: "Let me check with the team — I'll get back to you shortly."
+3. Item appears in owner's **Approvals** page with risk badge + AI recommendation
+4. Owner approves/rejects (inline, one-click)
+5. AI resumes conversation with the decision
+
+#### 4.3.3 Concierge Conversation Flow (12-Step Progressive)
+
+The system prompt (`concierge-prompt.ts`) drives a structured conversation:
+
+```
+Step 1:  Greeting — warm, contextual (time-of-day, language)
+Step 2:  Detect context — occasion, group size, returning guest
+Step 3:  Identify need — what are they looking for?
+Step 4:  Classify guest — map to room tier (Solo→Standard, 2→Double, 3-4→Suite, 5+→events)
+Step 5:  Present options — MAX 3 rooms at a time with KES prices
+Step 6:  Refine — handle objections, offer alternatives
+Step 7:  Add-ons — breakfast, airport pickup, late checkout
+Step 8:  Accessibility — any special requirements?
+Step 9:  Lead capture — trigger at score ≥ 5 (name, email)
+Step 10: Confirm — summarize booking details
+Step 11: Payment — M-Pesa STK push via LangoPay A2A
+Step 12: Receipt — generate and send confirmation
+
+Rules enforced at every step:
+- ONE question per turn (never stack multiple questions)
+- MAX 3 options presented at once
+- Progressive lead capture (score ≥ 5 to start, ≥ 10 for conversion CTA)
+- Swahili/English adaptive (mirrors guest's language)
+```
+
+#### 4.3.4 Lead Scoring System
+
+| Signal | Points | Example |
+|---|---|---|
+| Conversation opened | +1 | Guest sends first message |
+| Price inquiry | +2 | "How much for a double room?" |
+| Context shared | +2 | "We're celebrating our anniversary" |
+| Availability check | +3 | "Do you have rooms for Friday?" |
+| Preference stated | +3 | "I want a room with a view" |
+| Booking intent | +5 | "I'll take the deluxe room" |
+
+**At score ≥ 5:** AI begins lead capture (asks name, email)
+**At score ≥ 10:** AI triggers conversion CTA (payment prompt)
+
+### 4.4 Feature Integration Status
+
+#### Backend Features (packages/worker)
+
+| Feature Module | Status | Integration |
+|---|---|---|
+| `concierge-prompt.ts` | ✅ Fully integrated | Used by DomainOrchestratorDO for every hotel response |
+| `swahili-intent.ts` | ✅ Fully integrated | Intent classification for Swahili/Sheng messages |
+| `lead-qualifier.ts` | ✅ Fully integrated | Scores leads during conversation, triggers capture |
+| `mpesa-tracker.ts` | ✅ Fully integrated | Tracks STK push lifecycle, status polling |
+| `receipt-generator.ts` | ✅ Fully integrated | Generates payment receipts after successful payment |
+| `rag-retriever.ts` | ✅ Fully integrated | Retrieves FAQ/KB context for system prompt |
+| `kb-connector.ts` | ✅ Fully integrated | Connects to uploaded knowledge base documents |
+| `churn-detector.ts` | ⚡ Backend ready | Detection logic complete; dashboard alerts not yet wired |
+| `reminder-engine.ts` | ⚡ Backend ready | Scheduled reminders defined; DO alarms not yet active |
+| `invoice-workflow.ts` | ⚡ Backend ready | Invoice generation logic; not yet triggered from chat |
+| `catalogue.ts` | ⚡ Backend ready | Room catalogue management; seeded in D1, used by prompt |
+| `chama-tracker.ts` | 🔜 Stub | Group savings tracking (future feature) |
+| `kyc-lite.ts` | 🔜 Stub | Basic KYC verification (future, for high-value payments) |
+
+#### Frontend Features (packages/ui)
+
+| Page | Status | Backend Connection |
+|---|---|---|
+| Landing + Guest Chat Widget | ✅ Fully integrated | Calls `/api/chat/:slug` endpoint; guests book without login |
+| Login / Onboarding | ✅ Fully integrated | Creates tenant, persists auth to localStorage |
+| Dashboard | ✅ Fully integrated | KPI cards from `/api/admin/stats`; setup checklist |
+| Agent Chat | ✅ Fully integrated | Streaming chat with AI; inline tool-call visualization |
+| Workflows | ✅ Fully integrated | Fetches from `GET /admin/tenants/:id/workflows`; falls back to demo data |
+| Approvals | ✅ Fully integrated | Fetches from `GET /admin/tenants/:id/approvals`; decide via POST |
+| Live Activity | ✅ Fully integrated | SSE from event-bridge worker; real-time event feed |
+| Conversations | ✅ Fully integrated | Split-pane view from D1 conversation records |
+| Payments | ✅ Fully integrated | Transaction list from D1 payment records |
+| Knowledge Base | ✅ Fully integrated | Upload docs + manage FAQs via API |
+| Channels | ✅ UI complete | Config display; webhook activation via API |
+| Customers | ✅ Fully integrated | Subscriber list from D1 |
+| Leads | ✅ UI complete | Pipeline view; lead scoring backend ready |
+| Analytics | ✅ UI complete | Period-selectable charts; backend aggregation needed |
+| Billing | ✅ Fully integrated | Paystack inline popup via `@paystack/inline-js`; backend init + verify |
+| Settings | ✅ Fully integrated | Business info + assistant config + Paystack guest payment keys saved to D1 |
+
+#### Event Bridge (packages/event-bridge)
+
+| Feature | Status | Notes |
+|---|---|---|
+| SSE streaming | ✅ Fully integrated | Pushes booking, payment, message events to dashboard |
+| Connection management | ✅ Fully integrated | Auto-reconnect, connection status indicator |
+| Event filtering | ✅ Fully integrated | Type-based filtering on Live Activity page |
 
 ---
 
@@ -343,7 +500,7 @@ All production workloads run on Cloudflare infrastructure. Primary PoP: Nairobi 
 │                                                                   │
 │  PRIMARY — Nairobi PoP (NBO)                                      │
 │  ┌─────────────────────────────────────────────────────────────┐  │
-│  │ Workers         — all ingress, MAP agents, LangoPay         │  │
+│  │ Workers         — all ingress, concierge DOs, LangoPay    │  │
 │  │ Durable Objects — per-user conversation state               │  │
 │  │ Agents SDK      — evaluate for DO base class (built-in SQL, │  │
 │  │                   WebSocket, MCP server, scheduling)        │  │
@@ -353,7 +510,7 @@ All production workloads run on Cloudflare infrastructure. Primary PoP: Nairobi 
 │  │ Queues + DLQ    — M-Pesa callback processing, retries       │  │
 │  │ AI Gateway      — LLM routing, semantic caching             │  │
 │  │ Workers AI      — Llama 3.1 8B / 70B (near-zero cost)       │  │
-│  │ Pages           — Admin portal + no-code builder (CDN)      │  │
+│  │ Pages           — Owner dashboard SPA (CDN)                │  │
 │  │ Analytics Engine— real-time metrics pipeline                │  │
 │  │ WAF             — DDoS, rate limiting, bot protection       │  │
 │  └─────────────────────────────────────────────────────────────┘  │
@@ -399,7 +556,7 @@ Zone 1 — PUBLIC (Internet-facing)
               webhook signature verification (HMAC-SHA256)
 
 Zone 2 — PLATFORM INTERNAL (Worker-to-Worker)
-  Inbound: MAP-to-LangoPay A2A calls, MCP tool calls
+  Inbound: Concierge-to-LangoPay A2A calls, MCP tool calls
   Protection: OAuth2 Bearer tokens (JWT), tenant_id + scope checks,
               audit event on every crossing
 
@@ -424,23 +581,22 @@ Zone 4 — OPERATIONS (Admin, compliance, support)
 | Service | Owner | Primary API | Forbidden Operations |
 |---|---|---|---|
 | Channel Ingress Worker | Platform Eng | Internal routing (Hono.js) | Business logic; calling Daraja; cross-tenant data; raw persistence |
-| MAP Domain Agent (DO) | Platform Eng | A2A client, channel reply | Calling Daraja directly; storing raw PIN; accessing other tenants' data |
-| MAP Multi-LLM Router | Platform Eng | AI Gateway / Workers AI | Payment tools; financial record access; raw channel identity data |
-| LangoPay A2A Server | Payments Eng | `POST https://api.langopay.co/a2a` | Triggering MAP agent actions; accessing MAP conversation state |
+| Hotel Concierge Agent (DOs) | Platform Eng | A2A client, channel reply | Calling Daraja directly; storing raw PIN; accessing other tenants' data |
+| Workers AI (Llama 8B) | Platform Eng | AI Gateway / Workers AI | Payment tools; financial record access; raw channel identity data |
+| LangoPay A2A Server | Payments Eng | `POST https://api.langopay.co/a2a` | Triggering concierge agent actions; accessing conversation state |
 | LangoPay MCP Server | Payments Eng | `POST https://api.langopay.co/mcp` | Bypassing fraud/policy gates; executing unscoped tool calls |
 | LangoPay Payment Orchestrator | Payments Eng | Internal service | Storing PIN; allowing unconfirmed payments; skipping fraud check |
 | LangoPay Fraud Engine | Payments + Risk | Internal service | Blocking without emitting audit event; bypassing policy gate |
 | Daraja Adapter | Payments Eng | Daraja REST APIs | Non-Daraja external calls; caching credentials in application state |
-| Compliance Module | Compliance | Internal service | Approving high-risk flows without human review; accessing non-compliance data |
-| Admin Portal API | Platform + Ops | REST API | Direct DB writes without audit event; cross-tenant data access |
+| Owner Dashboard SPA | Platform + Ops | REST API | Direct DB writes without audit event; cross-tenant data access |
 
 ### 6.2 Data Ownership
 
 | Entity | Owner | Access Policy |
 |---|---|---|
 | User profiles and KYC data | Platform + Compliance | Encrypted at rest; strict RBAC; compliance read-only |
-| Channel identities | Ingress + MAP | Only the owning tenant's agent may read |
-| Payment intents and transactions | LangoPay Orchestrator | LangoPay R/W; MAP read-only for own tenant; compliance read-only |
+| Channel identities | Ingress + Concierge DO | Only the owning tenant's agent may read |
+| Payment intents and transactions | LangoPay Orchestrator | LangoPay R/W; Concierge read-only for own tenant; compliance read-only |
 | Daraja credentials (secrets) | Daraja Adapter | Only Daraja Adapter may access; no other service |
 | Audit log | All services write; Compliance + Security read | Append-only; no UPDATE or DELETE permitted |
 | Fraud flags | Fraud Engine writes; Orchestrator reads | Compliance read-only for review queue |
@@ -459,11 +615,10 @@ Zone 4 — OPERATIONS (Admin, compliance, support)
 | Route | Method | Expected Source | Processing |
 |---|---|---|---|
 | `/whatsapp/webhook` | GET | Meta (verification challenge) | Validate `hub.verify_token`, return `hub.challenge` |
-| `/whatsapp/webhook` | POST | Meta Cloud API | Verify `X-Hub-Signature-256` (HMAC-SHA256), normalize, route to MAP agent |
-| `/telegram/webhook` | POST | Telegram Bot API | Verify bot token boundary, normalize, route to MAP agent |
-| `/ussd/callback` | POST | Africa's Talking / Safaricom | Parse USSD session params, route to USSD session handler |
+| `/whatsapp/webhook` | POST | Meta Cloud API | Verify `X-Hub-Signature-256` (HMAC-SHA256), normalize, route to concierge DO |
+| `/telegram/webhook` | POST | Telegram Bot API | Verify bot token boundary, normalize, route to concierge DO |
 | `/daraja/callback` | POST | Safaricom Daraja | Verify callback context and IP, route to LangoPay callback handler |
-| `/a2a` | POST | MAP agents / external | Beyond ingress — handled by LangoPay A2A Worker |
+| `/a2a` | POST | Concierge agents / external | Beyond ingress — handled by LangoPay A2A Worker |
 | `/health` | GET | Monitoring | Return HTTP 200 |
 
 **Processing Pipeline (per request):**
@@ -478,35 +633,41 @@ Zone 4 — OPERATIONS (Admin, compliance, support)
 
 **Critical constraint:** WhatsApp requires a `200 OK` response within 5 seconds of webhook delivery or it will retry. All meaningful processing beyond initial validation must be non-blocking — enqueued to Queues or dispatched asynchronously to Durable Objects.
 
-### 7.2 MAP Domain Agent (Durable Object)
+### 7.2 Hotel Concierge Agent (Durable Objects)
 
-**Technology:** Cloudflare Durable Object with built-in SQLite storage
-**One Durable Object instance per `tenant_id:user_id` pair**
+**Technology:** Cloudflare Durable Objects with built-in SQLite storage
+**One `DomainOrchestratorDO` instance per `tenant_id:guest_id` pair**
 
 **Stored State (per DO):**
 - Conversation history — last 20 message turns (rolling window)
-- User context — name, preferred language (en/sw), payment history reference IDs
-- Agent domain state — booking draft, appointment slot, order cart (domain-specific)
+- Guest context — name, preferred language (en/sw), payment history reference IDs
+- Booking state — room selection, dates, guest count, add-ons, lead score
 - Active payment intent reference — intent ID if payment flow is in progress
 - Channel session binding — `channel + channel_ref + session_nonce`
 
 **Agent Request Processing Cycle:**
 1. Receive `ChannelMessage` from Ingress Worker via RPC
-2. Lock DO for this user (prevent concurrent message races)
+2. Lock DO for this guest (prevent concurrent message races)
 3. Load conversation history from DO SQLite
-4. Select LLM tier based on complexity score (see Section 14)
-5. Call LLM with domain system prompt + conversation history + new message
-6. Parse LLM output for: response text, detected intent, required action, extracted entities (amount, recipient, paybill)
-7. If payment intent detected:
-   a. Construct canonical payment confirmation message (amount, recipient, reference)
-   b. Send to user via channel API; await confirmation
+4. Run Swahili/English NLU intent classification (`swahili-intent.ts`)
+5. Call Workers AI (Llama 3.1 8B) with concierge system prompt + conversation history + RAG context + new message
+6. Parse LLM output for: response text, detected intent, required action, extracted entities (room type, dates, guest count, amount)
+7. If booking workflow needed:
+   a. Spawn `WorkflowSubAgentDO` for multi-step booking pipeline
+   b. Check availability → present options → confirm selection
+8. If payment intent detected:
+   a. Construct canonical payment confirmation message (amount, room, dates)
+   b. Send to guest via channel API; await confirmation
    c. On confirmation received, send A2A task to LangoPay (see Section 13.1)
-   d. Open SSE stream; forward LangoPay status events to user
-8. If non-payment response: send reply text to user via channel API
-9. Persist updated conversation history to DO SQLite
-10. Release lock
+   d. Forward LangoPay status events to guest (payment pending → success → receipt)
+9. If HITL escalation needed (see §4.3.2): queue to Approvals, notify guest of handoff
+10. If simple query: send reply text to guest via channel API
+11. Update lead score (`lead-qualifier.ts`)
+12. Persist updated conversation history to DO SQLite
+13. Emit event to Event Bridge for dashboard real-time feed
+14. Release lock
 
-**Domain System Prompts:** Stored in D1 (`agent_prompts` table), versioned. Loaded on DO startup or config change. Not hardcoded in Worker source. Each prompt encodes: domain knowledge, available actions, LangoPay delegation trigger patterns, confirmation copy standards.
+**Concierge System Prompt:** Built dynamically by `concierge-prompt.ts` from conversation state. Includes: 12-step progressive conversation flow (detect context → identify need → classify guest → present options → refine → add-ons → accessibility → lead capture → confirm), lead scoring (≥5 triggers capture, ≥10 triggers conversion CTA), guest context detection (occasion, group size, returning guest, urgency, budget tier), room classification rules (Solo→Standard, 2→Double/Deluxe, 3-4→Suite, 5+→events team), objection handling, and hotel policies. RAG context (FAQs + KB documents) is appended for each response.
 
 ### 7.3 LangoPay A2A Server
 
@@ -515,7 +676,7 @@ Zone 4 — OPERATIONS (Admin, compliance, support)
 **Public Discovery:** `https://api.langopay.co/.well-known/agent.json`
 
 **Authentication:** OAuth2 Bearer token; validated on every request.
-- Token must be issued by `https://api.kynes.ai` (trusted issuer)
+- Token must be issued by `https://api.concierge-ai.co` (trusted issuer)
 - Token must contain: `tenant_id`, `agent_id`, `scope` containing `payment:create`
 - Token TTL: 5–15 minutes; cached in KV per-client to avoid per-request issuance
 
@@ -566,7 +727,7 @@ Zone 4 — OPERATIONS (Admin, compliance, support)
 
 **Technology:** Cloudflare Worker
 **Endpoint:** `https://api.langopay.co/mcp`
-**Purpose:** Direct tool-level M-Pesa access for LLMs powering MAP domain agents
+**Purpose:** Direct tool-level M-Pesa access for LLMs powering the hotel concierge agent
 
 **Authentication:** Same OAuth2 token model as A2A. Additional scope required per tool type.
 
@@ -830,7 +991,7 @@ Sensitive admin operations (bulk reversal, policy changes, role assignments):
 **OAuth2 Client Credentials Grant:**
 
 ```
-MAP Agent Worker                          LangoPay Token Endpoint
+Concierge Agent Worker                    LangoPay Token Endpoint
       │                                           │
       │  POST /oauth/token                        │
       │  grant_type=client_credentials            │
@@ -852,7 +1013,7 @@ MAP Agent Worker                          LangoPay Token Endpoint
 
 | Claim | Value | Enforcement |
 |---|---|---|
-| `iss` | `https://api.kynes.ai` | Must match expected issuer; reject others |
+| `iss` | `https://api.concierge-ai.co` | Must match expected issuer; reject others |
 | `aud` | `langopay-a2a` or `langopay-mcp` | Prevent token reuse across unintended services |
 | `tenant_id` | CUID | Must match a known active tenant |
 | `agent_id` | CUID | Used for audit trail; must be registered agent |
@@ -884,15 +1045,87 @@ A payment may only be executed when ALL of the following are confirmed:
 
 Step 8 is the definitive authorization. Steps 1–7 are gates that protect the integrity of the flow leading to it.
 
+### 9.5 Role-Based Access Control (RBAC) — Implemented
+
+**Status:** Fully implemented (April 2026). Middleware enforces permissions on all 89 admin API routes.
+
+#### Roles (9 total)
+
+| Role | Scope | Description |
+|---|---|---|
+| `platform_admin` | Platform | All permissions; full system access |
+| `platform_ops` | Platform | Incidents, monitoring, operational reads |
+| `platform_support` | Platform | Tenant support, conversation reads |
+| `platform_compliance` | Platform | Audit logs, KYC, compliance evidence |
+| `tenant_owner` | Tenant | Full tenant access including billing, team, channels |
+| `tenant_admin` | Tenant | Most tenant operations except ownership transfer |
+| `tenant_manager` | Tenant | Day-to-day ops: conversations, workflows, approvals |
+| `tenant_member` | Tenant | Read access + optional conversation/builder write |
+| `tenant_viewer` | Tenant | Read-only dashboard, analytics, conversations |
+
+#### Permissions (40 total)
+
+```
+tenant:read, tenant:write, tenant:suspend
+team:read, team:write, role:assign
+dashboard:read
+conversation:read, conversation:write
+customer:read, customer:write
+workflow:read, workflow:write
+approval:read, approval:decide
+payment:read, payment:create, payment:reverse, payment:configure
+billing:read, billing:write
+knowledge:read, knowledge:write
+channel:read, channel:write
+analytics:read, export:create
+builder:read, builder:write, builder:publish
+marketplace:read, marketplace:install, marketplace:publish
+audit:read
+compliance:read, compliance:write
+incident:read, incident:write
+platform:read, platform:write
+```
+
+#### Middleware Chain
+
+```
+Request → cfAccessAuth → resolveRole → requirePermission(...) → Route Handler
+```
+
+1. **`cfAccessAuth`** — Validates Cloudflare Access JWT (or dev-mode Bearer token)
+2. **`resolveRole`** — Resolves user's role within the tenant:
+   - Dev mode → `tenant_owner` (full access for development)
+   - Checks if user is tenant owner via `admin_email` field
+   - Otherwise, looks up subscriber role in D1 and maps via `mapLegacyRole()`
+   - Non-members get `TENANT_AUTHZ_DENIED` security event + 403
+3. **`requirePermission(...permissions)`** — Checks role against required permissions:
+   - If denied: emits `ADMIN_PERMISSION_DENIED` security event + 403
+
+#### Files
+
+- Types & mapping: `packages/worker/src/shared/types/permissions.ts`
+- Middleware: `packages/worker/src/ingress/middleware/permissions.ts`
+- Applied in: `packages/worker/src/routes/admin.ts` (all 89 routes guarded)
+
+#### Security Event Types for Access Control
+
+| Event | When Emitted |
+|---|---|
+| `TENANT_AUTHZ_DENIED` | Non-member tries to access a tenant |
+| `ADMIN_PERMISSION_DENIED` | Authenticated user lacks required permission |
+| `TEAM_MEMBER_INVITED` | New team member added |
+| `TEAM_MEMBER_SUSPENDED` | Team member removed/disabled |
+| `TEAM_ROLE_CHANGED` | Role assignment changed |
+
 ---
 
 ## 10. PIN and Sensitive Data Architecture
 
 ### 10.1 Core PIN Policy
 
-**Kynes and LangoPay systems must never request, accept, transmit, or store M-Pesa PIN under any circumstances.**
+**Concierge AI and LangoPay systems must never request, accept, transmit, or store M-Pesa PIN under any circumstances.**
 
-M-Pesa PIN entry occurs exclusively on the Safaricom SIM toolkit screen triggered by the Daraja STK Push API. That screen is rendered by Safaricom's application or native SIM toolkit — it is entirely outside the Kynes/LangoPay system boundary.
+M-Pesa PIN entry occurs exclusively on the Safaricom SIM toolkit screen triggered by the Daraja STK Push API. That screen is rendered by Safaricom's application or native SIM toolkit — it is entirely outside the Concierge AI/LangoPay system boundary.
 
 This is an **architectural constraint**, not a configurable runtime policy. No exception, no workaround, no "just this once for testing" is permitted.
 
@@ -1023,11 +1256,11 @@ All state transitions are append-only events. The current state is derived from 
 | # | Operation | Actors | Latency |
 |---|---|---|---|
 | 1 | User sends payment intent message | User → Meta → Cloudflare Worker | <50ms |
-| 2 | Ingress verifies webhook, normalizes, routes | Ingress Worker → MAP Agent DO | <10ms |
-| 3 | MAP agent calls LLM: intent parsing + entity extraction | DO → AI Gateway → LLM | 200–800ms |
-| 4 | MAP agent sends user confirmation message | DO → Channel API | <100ms |
-| 5 | User reads and replies "Ndiyo" / "Yes" | Human decision | 2–60 seconds |
-| 6 | MAP agent sends A2A task to LangoPay | DO → LangoPay A2A Server | <20ms |
+| 2 | Ingress verifies webhook, normalizes, routes | Ingress Worker → Concierge DO | <10ms |
+| 3 | Concierge agent calls LLM: intent parsing + entity extraction | DO → AI Gateway → LLM | 200–800ms |
+| 4 | Concierge agent sends guest confirmation message | DO → Channel API | <100ms |
+| 5 | Guest reads and replies "Ndiyo" / "Yes" | Human decision | 2–60 seconds |
+| 6 | Concierge agent sends A2A task to LangoPay | DO → LangoPay A2A Server | <20ms |
 | 7 | LangoPay: fraud check + policy gate | LangoPay internal | <50ms |
 | 8 | LangoPay: fetch Daraja token (KV cache hit) | LangoPay → KV | <5ms (cache) / ~300ms (miss) |
 | 9 | LangoPay: POST STK Push to Daraja | LangoPay → Daraja | 100–300ms |
@@ -1036,17 +1269,17 @@ All state transitions are append-only events. The current state is derived from 
 | 12 | M-Pesa processes and settles | M-Pesa core | ~5 seconds |
 | 13 | Daraja sends callback to LangoPay | Daraja → `/daraja/callback` | <1 second |
 | 14 | LangoPay verifies, updates state, emits SSE | LangoPay internal | <20ms |
-| 15 | MAP agent receives SSE, updates domain state | LangoPay SSE → MAP DO | <20ms |
-| 16 | MAP agent sends "Payment confirmed" to user | DO → Channel API | <100ms |
+| 15 | Concierge agent receives SSE, updates booking state | LangoPay SSE → Concierge DO | <20ms |
+| 16 | Concierge agent sends "Payment confirmed" + receipt to guest | DO → Channel API | <100ms |
 
 **Total (system steps only, excluding human decision time): ~10–18 seconds end-to-end**
 
 ### 11.3 SSE Streaming Architecture
 
-During steps 6–16, MAP agents receive real-time status events from LangoPay via Server-Sent Events and relay them to the user to prevent anxiety and duplicate payment attempts.
+During steps 6–16, the concierge agent receives real-time status events from LangoPay via Server-Sent Events and relays them to the guest to prevent anxiety and duplicate payment attempts.
 
 ```
-User ←── WhatsApp ←── MAP Agent (DO) ←── LangoPay SSE Stream
+Guest ←── WhatsApp ←── Concierge Agent (DO) ←── LangoPay SSE Stream
 ```
 
 SSE events pushed from LangoPay:
@@ -1285,6 +1518,30 @@ CREATE TABLE merchant_db (
 
 Pre-loaded with 15+ Kenyan merchants including KPLC (888880), DSTV (444999), Nairobi Water (444400), Zuku (320320), NHIF/SHA (200222), KRA (572572), Safaricom Postpay (100200), StarTimes (585858), NSSF (333222), KCB M-Pesa (522522), M-Shwari (329329), Showmax (444987), Faiba (525600), Kenya Red Cross (987654).
 
+#### `approval_queue`
+
+```sql
+CREATE TABLE approval_queue (
+  id                TEXT PRIMARY KEY,
+  tenant_id         TEXT NOT NULL REFERENCES tenants(id),
+  type              TEXT NOT NULL DEFAULT 'escalation',
+  title             TEXT NOT NULL,
+  description       TEXT NOT NULL DEFAULT '',
+  guest_name        TEXT NOT NULL DEFAULT 'Guest',
+  guest_phone       TEXT NOT NULL DEFAULT '',
+  amount            REAL,
+  risk_level        TEXT NOT NULL DEFAULT 'medium',
+  status            TEXT NOT NULL DEFAULT 'pending',
+  ai_recommendation TEXT,
+  created_at        TEXT NOT NULL DEFAULT (datetime('now')),
+  decided_at        TEXT,
+  decided_by        TEXT
+);
+CREATE INDEX idx_approval_queue_tenant_status ON approval_queue(tenant_id, status);
+```
+
+Human-in-the-loop decisions escalated by AI when risk exceeds auto-approval thresholds (e.g., payments > KES 15,000, refunds, policy overrides).
+
 ---
 
 ## 13. API Contract Specifications
@@ -1389,6 +1646,16 @@ data: {"event":"SUCCEEDED","intent_id":"int_abc","state":"SUCCEEDED","receipt":"
 | `GET` | `/.well-known/agent.json` | A2A Agent Card (public) | None |
 | `GET` | `/health` | Liveness probe | None |
 
+### 13.4 Admin Dashboard REST Endpoints (Approvals & Billing)
+
+| Method | Path | Description | Required Permission |
+|---|---|---|---|
+| `GET` | `/admin/tenants/{id}/workflows` | List active workflows | `workflow:read` |
+| `GET` | `/admin/tenants/{id}/approvals` | List approval queue (filterable by status) | `workflow:read` |
+| `POST` | `/admin/tenants/{id}/approvals/{approvalId}/decide` | Approve/reject an escalation | `approval:decide` |
+| `POST` | `/admin/tenants/{id}/billing/initialize` | Initialize Paystack transaction for plan upgrade | `billing:write` |
+| `GET` | `/admin/tenants/{id}/billing/verify/{reference}` | Verify Paystack payment and upgrade plan | `billing:read` |
+
 ---
 
 ## 14. AI Routing Architecture
@@ -1473,7 +1740,7 @@ Call model → output quality check
 
 ### 14A.2 Workers AI — Per-Model Token Pricing
 
-| Model | Input (per 1M tokens) | Output (per 1M tokens) | Use in Kynes |
+| Model | Input (per 1M tokens) | Output (per 1M tokens) | Use in Concierge AI |
 |---|---|---|---|
 | **Llama 3.1 8B Instruct (fp8-fast)** | $0.045 | $0.384 | Tier 1 — greetings, menus, simple intent extraction |
 | **Llama 3.1 70B Instruct (fp8-fast)** | $0.293 | $2.253 | Tier 2 — multi-turn conversations, Swahili NLP |
@@ -1496,7 +1763,7 @@ Call model → output quality check
 | **Pesapal (backup payment gateway)** | Per-transaction: ~1.5–3.5% of transaction value + integration fee. | Kenya-focused. Supports M-Pesa, cards, and mobile wallets. | Contingency fallback for Daraja outages (see risk matrix §9). Not active in Phase 1. Cost activates only if Daraja availability degrades below SLA. |
 | **NHIF/SHA eClaims API** | **Free** for registered healthcare facilities. | Requires NHIF facility accreditation. API queries for eligibility and benefit limits. | Domain-specific: Healthcare sub-agent only (`health.insurance`). Phase 2+. The SME (clinic/hospital) must hold their own NHIF accreditation. |
 | **Paystack (T3 subscriber billing + card collections)** | **Kenya:** M-Pesa collections 1.5% per txn; local cards 2.9%; international cards 3.8%. Transfers to M-Pesa: KES 20–60 tiered. Transfers to bank: KES 80–350 tiered. No monthly/upfront fees. | Paystack (a Stripe company) has a Nairobi office, supports M-Pesa + cards + Apple Pay. Settlement: T+2 Kenya. Volume discounts available. | Phase 2 integration for card-based T3 subscription billing and B2C payouts. Subscription API supports Card + Direct Debit (not M-Pesa recurring). For M-Pesa recurring, continue using Daraja STK Push. |
-| **Domain registration (Cloudflare Registrar)** | At-cost pricing (~$10–15/year per .co/.ai domain). | kynes.ai + langopay.co = ~$25–50/year total. | Cloudflare Registrar charges wholesale (ICANN) prices with zero markup. SSL/TLS certificates: free via Cloudflare. |
+| **Domain registration (Cloudflare Registrar)** | At-cost pricing (~$10–15/year per .co/.ai domain). | concierge-ai.co + langopay.co = ~$25–50/year total. | Cloudflare Registrar charges wholesale (ICANN) prices with zero markup. SSL/TLS certificates: free via Cloudflare. |
 
 ### 14A.4 Projected Monthly Infrastructure Costs
 
@@ -1548,7 +1815,7 @@ Projections assume Workers Paid plan ($5/mo base) and typical usage patterns at 
 | STK Push callback not received | 30s timeout | STK Query loop (every 15s, max 5 attempts) | Live status updates via SSE |
 | All STK Query retries exhausted | Max retries counter | EXPIRED state; user notification | "Payment timed out — try again" |
 | Daraja OAuth token invalid | 401 from Daraja | Re-fetch token, re-cache, retry original call once | None visible |
-| A2A call timeout from MAP | 5s timeout | Retry once; then give user manual instructions | "Processing delayed — or pay manually via..." |
+| A2A call timeout from concierge | 5s timeout | Retry once; then give guest manual instructions | "Processing delayed — or pay manually via..." |
 | LLM provider failure (one tier) | AI Gateway latency/5xx | Auto-cascade to next tier | None visible |
 | D1 write failure | ORM error | Emergency write to DO SQLite; background reconcile | None visible |
 | Customer drops after STK sent | No callback (human) | Store pending in DO; WhatsApp reminder at +2 min; expire +10 min | Reminder message |
@@ -1789,9 +2056,9 @@ All A2A/MCP and channel API contracts remain unchanged throughout.
 ### ADR-02 — LangoPay as Isolated Payment Execution Layer
 
 **Status:** Accepted
-**Context:** Decided whether MAP domain agents call Daraja directly or delegate to LangoPay.
-**Decision:** All Daraja interactions are exclusively within LangoPay. MAP domain agents are A2A clients only.
-**Rationale:** One ISV certification shared across all MAP agents via delegation. If a domain agent is compromised, it cannot access Daraja credentials or initiate unauthorized payments. KYC/AML and fraud controls are implemented once. LangoPay's public Agent Card creates a global M-Pesa distribution channel independent of MAP.
+**Context:** Decided whether the hotel concierge agent calls Daraja directly or delegates to LangoPay.
+**Decision:** All Daraja interactions are exclusively within LangoPay. The concierge agent is an A2A client only.
+**Rationale:** One ISV certification shared via delegation. If the concierge agent is compromised, it cannot access Daraja credentials or initiate unauthorized payments. KYC/AML and fraud controls are implemented once. LangoPay's public Agent Card creates a global M-Pesa distribution channel.
 **Trade-offs:** A2A overhead (~20ms) on every payment. Mitigated: within latency budget; bounded retries and manual fallback instructions handle LangoPay unavailability.
 
 ---
@@ -1800,7 +2067,7 @@ All A2A/MCP and channel API contracts remain unchanged throughout.
 
 **Status:** Accepted — IMMUTABLE
 **Context:** Deciding where M-Pesa PIN authorization occurs.
-**Decision:** Kynes and LangoPay systems never request, accept, transmit, or store M-Pesa PIN. Entry is only on Daraja STK prompt. Detection and redaction are mandatory pre-persistence checks.
+**Decision:** Concierge AI and LangoPay systems never request, accept, transmit, or store M-Pesa PIN. Entry is only on Daraja STK prompt. Detection and redaction are mandatory pre-persistence checks.
 **Rationale:** CBK and Safaricom guidelines. Any PIN in our systems is an attack surface. User trust in a fraud-aware market like Kenya depends on visible enforcement.
 **Trade-offs:** None accepted. This decision is immutable.
 
@@ -1809,7 +2076,7 @@ All A2A/MCP and channel API contracts remain unchanged throughout.
 ### ADR-04 — A2A Protocol for Inter-Agent Communication
 
 **Status:** Accepted
-**Context:** Needed to pick the protocol for MAP-to-LangoPay and future external agent communication.
+**Context:** Needed to pick the protocol for Concierge-to-LangoPay and future external agent communication.
 **Decision:** Agent2Agent (A2A) protocol (Linux Foundation — Google-contributed) is the standard for all inter-agent task delegation and streaming.
 **Rationale:** Open standard — external enterprise agents (Salesforce, SAP, etc.) can integrate without custom SDKs. Built-in SSE streaming for real-time payment status. Industry-aligned for multi-agent ecosystem interoperability. Now governed by the Linux Foundation with SDKs in Python, Go, JS, Java, and .NET.
 **Trade-offs:** Emerging protocol with growing but still maturing tooling. Mitigated: major cloud vendors and 140+ contributors actively building; official JS SDK at `a2a-js`.

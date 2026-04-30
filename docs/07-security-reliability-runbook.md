@@ -2,13 +2,13 @@
 
 
 
-Updated: March 2026
+Updated: April 2026
 
-Company: Kynes.ai
+Project: Concierge AI
 
 
 
-> **Who reads this:** Platform engineers, on-call engineers, the Kynes Ops Agent, and the Engineering Agent. In a P1 incident, the CEO Agent receives an automatic alert and escalates to the founder if an action exceeds its authority threshold (see §9).
+> **Who reads this:** Platform engineers, on-call engineers, the Concierge Ops Agent, and the Engineering Agent. In a P1 incident, the CEO Agent receives an automatic alert and escalates to the founder if an action exceeds its authority threshold (see §9).
 
 >
 
@@ -18,7 +18,7 @@ Company: Kynes.ai
 
 > - Auth trust chain → `02-system-architecture.md §8–§10`
 
-> - Kynes company agent authority thresholds → `03-worker-runtime-design.md §11`
+> - Concierge AI company agent authority thresholds → `03-worker-runtime-design.md §11`
 
 
 
@@ -306,7 +306,7 @@ Pattern B (contextual): /\b\d{4}\b/ — only when in payment challenge state
 
 
 
-**Trigger:** CF Access JWT validation failure on `/admin/*` route, OR `KYNES_INTERNAL_SECRET` mismatch on `/internal/*` route.
+**Trigger:** CF Access JWT validation failure on `/admin/*` route, OR `CONCIERGE_INTERNAL_SECRET` mismatch on `/internal/*` route.
 
 
 
@@ -354,7 +354,7 @@ Pattern B (contextual): /\b\d{4}\b/ — only when in payment challenge state
 
 ### 5.1 Compliance Position
 
-Kynes.ai treats payment compliance as a core operating function. LangoPay is the payment execution surface and is designed to keep auditability, access control, and incident response explicit.
+Concierge AI treats payment compliance as a core operating function. LangoPay is the payment execution surface and is designed to keep auditability, access control, and incident response explicit.
 
 ### 5.2 Regulatory Roadmap Status
 
@@ -428,7 +428,7 @@ Kynes.ai treats payment compliance as a core operating function. LangoPay is the
 - DSAR processing: `export` gathers all subscriber data to R2 JSON; `erasure` anonymizes PII across tables
 - Public privacy info endpoint: `GET /api/chat/privacy` (no auth required)
 
-**Admin console (`@kynes/admin`):**
+**Admin console (`@concierge/admin`):**
 - KDPA Compliance page with 3 tabs: DSAR management, Breach registry, Data retention schedule
 - Platform-wide DSAR overview with pending count
 - Process DSARs (export/erasure) directly from admin UI
@@ -504,7 +504,53 @@ Kynes.ai treats payment compliance as a core operating function. LangoPay is the
 
 | Idempotency | `{tenant_id}:{user_id}:{external_ref}:{amount}:{5min_window}` keys on all payment operations | LangoPay Payment Orchestrator |
 
-| Admin route gating | CF Access JWT (hardware key sources) on `/admin/*`; `KYNES_INTERNAL_SECRET` on `/internal/*` | Ingress Worker auth middleware |
+| Admin route gating | CF Access JWT (hardware key sources) on `/admin/*`; `CONCIERGE_INTERNAL_SECRET` on `/internal/*` | Ingress Worker auth middleware |
+
+| RBAC enforcement | `resolveRole` + `requirePermission()` middleware on all 89 admin routes; 9 roles, 40 permissions | `src/ingress/middleware/permissions.ts` |
+
+
+
+### 5.1 Security Event Taxonomy (Implemented)
+
+
+
+All security events are emitted via `emitSecurityEvent()` → D1 `audit_log` + `WEBHOOK_QUEUE`.
+
+
+
+| Event Type | When Emitted | Severity |
+
+|---|---|---|
+
+| `PIN_DISCLOSURE_ATTEMPT` | User sends M-Pesa PIN in chat | Critical |
+
+| `PAYMENT_POLICY_DENIED` | Payment blocked by tenant policy | High |
+
+| `PAYMENT_RISK_ESCALATED` | Fraud score triggers human review | High |
+
+| `PAYMENT_CALLBACK_DELAY` | Daraja callback exceeds SLO | Medium |
+
+| `A2A_AUTH_FAILURE` | Invalid A2A JWT (wrong issuer/aud/scope) | High |
+
+| `MCP_SCOPE_DENIED` | MCP tool call with insufficient scope | High |
+
+| `TENANT_AUTHZ_DENIED` | Non-member accesses tenant resource | High |
+
+| `ADMIN_PERMISSION_DENIED` | User lacks permission for admin action | Medium |
+
+| `TEAM_MEMBER_INVITED` | New team member added to tenant | Low |
+
+| `TEAM_MEMBER_SUSPENDED` | Team member removed/disabled | Medium |
+
+| `TEAM_ROLE_CHANGED` | User's role changed within tenant | Medium |
+
+| `BILLING_PLAN_CHANGED` | Tenant billing plan upgraded/downgraded | Medium |
+
+| `CHANNEL_CONFIGURED` | Channel (WhatsApp/Telegram) created/updated | Low |
+
+| `PAYMENT_RETRIED` | Failed payment manually retried | Medium |
+
+| `TENANT_SETTINGS_CHANGED` | Tenant configuration modified | Low |
 
 
 
