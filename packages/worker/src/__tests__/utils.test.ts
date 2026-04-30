@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Shared Utilities Tests
+// Concierge AI — Shared Utilities Tests
 // =============================================================================
 
 import { describe, it, expect } from "vitest";
@@ -14,7 +14,7 @@ import { buildSessionKey, parseSessionKey } from "../shared/types";
 describe("generateCorrelationId", () => {
   it("returns a string with expected format", () => {
     const id = generateCorrelationId();
-    expect(id).toMatch(/^kynes_\d+_[a-f0-9]+$/);
+    expect(id).toMatch(/^cai_\d+_[a-f0-9]+$/);
     expect(id.length).toBeGreaterThan(10);
   });
 

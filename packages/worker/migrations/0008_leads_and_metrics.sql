@@ -1,5 +1,5 @@
 -- =============================================================================
--- Kynes MAP — Lead Pipeline + Analytics Tables
+-- Concierge AI MAP — Lead Pipeline + Analytics Tables
 -- =============================================================================
 -- Adds: leads table for lead qualification pipeline,
 --        conversation_metrics for real analytics tracking.

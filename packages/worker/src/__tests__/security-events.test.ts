@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Security Events Tests
+// Concierge AI — Security Events Tests
 // =============================================================================
 
 import { describe, it, expect } from "vitest";
@@ -9,7 +9,7 @@ import {
 } from "../shared/security-events";
 
 describe("SecurityEventType", () => {
-  it("defines all 7 required event types", () => {
+  it("defines all required event types", () => {
     expect(SecurityEventType.PIN_DISCLOSURE_ATTEMPT).toBe("PIN_DISCLOSURE_ATTEMPT");
     expect(SecurityEventType.PAYMENT_POLICY_DENIED).toBe("PAYMENT_POLICY_DENIED");
     expect(SecurityEventType.PAYMENT_RISK_ESCALATED).toBe("PAYMENT_RISK_ESCALATED");
@@ -17,10 +17,18 @@ describe("SecurityEventType", () => {
     expect(SecurityEventType.A2A_AUTH_FAILURE).toBe("A2A_AUTH_FAILURE");
     expect(SecurityEventType.MCP_SCOPE_DENIED).toBe("MCP_SCOPE_DENIED");
     expect(SecurityEventType.TENANT_AUTHZ_DENIED).toBe("TENANT_AUTHZ_DENIED");
+    expect(SecurityEventType.ADMIN_PERMISSION_DENIED).toBe("ADMIN_PERMISSION_DENIED");
+    expect(SecurityEventType.TEAM_MEMBER_INVITED).toBe("TEAM_MEMBER_INVITED");
+    expect(SecurityEventType.TEAM_MEMBER_SUSPENDED).toBe("TEAM_MEMBER_SUSPENDED");
+    expect(SecurityEventType.TEAM_ROLE_CHANGED).toBe("TEAM_ROLE_CHANGED");
+    expect(SecurityEventType.BILLING_PLAN_CHANGED).toBe("BILLING_PLAN_CHANGED");
+    expect(SecurityEventType.CHANNEL_CONFIGURED).toBe("CHANNEL_CONFIGURED");
+    expect(SecurityEventType.PAYMENT_RETRIED).toBe("PAYMENT_RETRIED");
+    expect(SecurityEventType.TENANT_SETTINGS_CHANGED).toBe("TENANT_SETTINGS_CHANGED");
   });
 
-  it("has exactly 7 event types", () => {
-    expect(Object.keys(SecurityEventType)).toHaveLength(7);
+  it("has exactly 17 event types", () => {
+    expect(Object.keys(SecurityEventType)).toHaveLength(17);
   });
 });
 

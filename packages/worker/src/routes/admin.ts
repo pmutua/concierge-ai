@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Admin API Routes (CF Access protected)
+// Concierge AI — Admin API Routes (CF Access protected)
 // =============================================================================
 // Extracted from index.ts for modular route management.
 // Each resource group can scale independently.
@@ -8,25 +8,28 @@
 import { Hono } from "hono";
 import type { Env } from "../shared/types/index";
 import { cfAccessAuth } from "../ingress/middleware/auth";
-import { errorResponse } from "../shared/utils/index";
+import { resolveRole, requirePermission } from "../ingress/middleware/permissions";
+import { emitSecurityEvent, SecurityEventType } from "../shared/security-events";
+import { errorResponse, generateEntityId } from "../shared/utils/index";
 
 const admin = new Hono<{ Bindings: Env }>();
 
 admin.use("*", cfAccessAuth);
+admin.use("*", resolveRole);
 
 // ---------------------------------------------------------------------------
 // Tenants
 // ---------------------------------------------------------------------------
 
-admin.get("/tenants", async (c) => {
+admin.get("/tenants", requirePermission("tenant:read"), async (c) => {
   const result = await c.env.PLATFORM_DB.prepare(
     "SELECT id, name, plan, status, domain_id, admin_email, created_at FROM tenants ORDER BY created_at DESC",
   ).all();
   return c.json({ tenants: result.results });
 });
 
-admin.get("/tenants/:tenantId", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId", requirePermission("tenant:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const tenant = await c.env.PLATFORM_DB.prepare(
     "SELECT * FROM tenants WHERE id = ?",
   )
@@ -38,8 +41,8 @@ admin.get("/tenants/:tenantId", async (c) => {
 });
 
 // Settings — generic tenant config (branding, notifications, etc.)
-admin.get("/tenants/:tenantId/settings", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/settings", requirePermission("tenant:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const row = await c.env.PLATFORM_DB.prepare(
     "SELECT config FROM tenants WHERE id = ?",
   )
@@ -50,8 +53,8 @@ admin.get("/tenants/:tenantId/settings", async (c) => {
   try { return c.json(JSON.parse(row.config ?? "{}")); } catch { return c.json({}); }
 });
 
-admin.put("/tenants/:tenantId/settings", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.put("/tenants/:tenantId/settings", requirePermission("tenant:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = (await c.req.json()) as Record<string, unknown>;
 
   const row = await c.env.PLATFORM_DB.prepare(
@@ -65,12 +68,25 @@ admin.put("/tenants/:tenantId/settings", async (c) => {
   let existing: Record<string, unknown> = {};
   try { existing = JSON.parse(row.config ?? "{}") as Record<string, unknown>; } catch { /* */ }
 
+  // Strip sensitive fields — secret keys must never be set via this endpoint
+  delete body.paystackSecretKey;
+
   const merged = { ...existing, ...body };
   await c.env.PLATFORM_DB.prepare(
     "UPDATE tenants SET config = ?, updated_at = datetime('now') WHERE id = ?",
   )
     .bind(JSON.stringify(merged), tenantId)
     .run();
+
+  // Audit: settings changed
+  await emitSecurityEvent(c.env, {
+    type: SecurityEventType.TENANT_SETTINGS_CHANGED,
+    tenantId,
+    actorType: "admin",
+    actorId: (c.get("adminEmail" as never) as string) ?? "unknown",
+    metadata: { changedKeys: Object.keys(body) },
+    timestamp: Date.now(),
+  });
 
   return c.json({ ok: true });
 });
@@ -79,9 +95,10 @@ admin.put("/tenants/:tenantId/settings", async (c) => {
 // Customers
 // ---------------------------------------------------------------------------
 
-admin.get("/tenants/:tenantId/customers", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/customers", requirePermission("customer:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const search = c.req.query("search");
+  const cursor = c.req.query("cursor");
   const limit = Math.min(parseInt(c.req.query("limit") ?? "100", 10) || 100, 500);
 
   let query = `SELECT id, tenant_id, phone, name, channel, conversation_count, total_paid, created_at
@@ -91,6 +108,10 @@ admin.get("/tenants/:tenantId/customers", async (c) => {
   if (search) {
     query += " AND (name LIKE ? OR phone LIKE ?)";
     bindings.push(`%${search}%`, `%${search}%`);
+  }
+  if (cursor) {
+    query += " AND id < ?";
+    bindings.push(cursor);
   }
   query += " ORDER BY created_at DESC LIMIT ?";
   bindings.push(limit);
@@ -108,16 +129,17 @@ admin.get("/tenants/:tenantId/customers", async (c) => {
     createdAt: row.created_at,
   }));
 
-  return c.json({ items, cursor: null });
+  return c.json({ items, cursor: items.length === limit ? items[items.length - 1].id : null });
 });
 
 // ---------------------------------------------------------------------------
 // Conversations
 // ---------------------------------------------------------------------------
 
-admin.get("/tenants/:tenantId/conversations", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/conversations", requirePermission("conversation:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const status = c.req.query("status");
+  const cursor = c.req.query("cursor");
   const limit = Math.min(parseInt(c.req.query("limit") ?? "100", 10) || 100, 500);
 
   const where: string[] = ["co.tenant_id = ?"];
@@ -126,6 +148,10 @@ admin.get("/tenants/:tenantId/conversations", async (c) => {
   if (status && status !== "all") {
     where.push("co.status = ?");
     bindings.push(status);
+  }
+  if (cursor) {
+    where.push("co.id < ?");
+    bindings.push(cursor);
   }
 
   const result = await c.env.PLATFORM_DB.prepare(
@@ -155,12 +181,12 @@ admin.get("/tenants/:tenantId/conversations", async (c) => {
     updatedAt: row.updated_at,
   }));
 
-  return c.json({ items, cursor: null });
+  return c.json({ items, cursor: items.length === limit ? items[items.length - 1].id : null });
 });
 
-admin.get("/tenants/:tenantId/conversations/:conversationId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const conversationId = c.req.param("conversationId");
+admin.get("/tenants/:tenantId/conversations/:conversationId", requirePermission("conversation:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const conversationId = c.req.param("conversationId")!;
 
   const convo = await c.env.PLATFORM_DB.prepare(
     `SELECT co.*, cu.name as customer_name, cu.phone as customer_phone
@@ -208,8 +234,8 @@ admin.get("/tenants/:tenantId/conversations/:conversationId", async (c) => {
 // Subscribers
 // ---------------------------------------------------------------------------
 
-admin.get("/tenants/:tenantId/subscribers", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/subscribers", requirePermission("team:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const result = await c.env.PLATFORM_DB.prepare(
     "SELECT id, phone, name, role, plan_tier, kyc_status, status, created_at FROM subscribers WHERE tenant_id = ? ORDER BY created_at DESC",
   )
@@ -230,8 +256,8 @@ admin.get("/tenants/:tenantId/subscribers", async (c) => {
   return c.json({ subscribers });
 });
 
-admin.post("/tenants/:tenantId/subscribers", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/subscribers", requirePermission("team:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = (await c.req.json()) as {
     phone?: string;
     name?: string;
@@ -266,8 +292,8 @@ admin.post("/tenants/:tenantId/subscribers", async (c) => {
 // Dashboard / Activity / Agents / Payments / Workflows / Channels / Analytics
 // ---------------------------------------------------------------------------
 
-admin.get("/tenants/:tenantId/dashboard", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/dashboard", requirePermission("dashboard:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
 
   const activeSubscribers = await c.env.PLATFORM_DB.prepare(
     "SELECT COUNT(*) as count FROM subscribers WHERE tenant_id = ? AND status = 'active'",
@@ -386,8 +412,8 @@ admin.get("/tenants/:tenantId/dashboard", async (c) => {
   });
 });
 
-admin.get("/tenants/:tenantId/activity", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/activity", requirePermission("audit:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const limit = Math.min(parseInt(c.req.query("limit") ?? "50", 10) || 50, 200);
 
   const result = await c.env.PLATFORM_DB.prepare(
@@ -430,8 +456,8 @@ admin.get("/tenants/:tenantId/activity", async (c) => {
   return c.json({ events });
 });
 
-admin.get("/tenants/:tenantId/agents", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/agents", requirePermission("builder:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const tenant = await c.env.PLATFORM_DB.prepare(
     "SELECT domain_id FROM tenants WHERE id = ?",
   )
@@ -478,8 +504,8 @@ admin.get("/tenants/:tenantId/agents", async (c) => {
   return c.json({ agents });
 });
 
-admin.get("/tenants/:tenantId/payments", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/payments", requirePermission("payment:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const status = c.req.query("status");
   const from = c.req.query("from");
   const to = c.req.query("to");
@@ -537,11 +563,11 @@ admin.get("/tenants/:tenantId/payments", async (c) => {
     initiatedAt: row.created_at,
   }));
 
-  return c.json({ items: transactions, cursor: null });
+  return c.json({ items: transactions, cursor: transactions.length >= 500 ? transactions[transactions.length - 1].id : null });
 });
 
-admin.get("/tenants/:tenantId/workflows", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/workflows", requirePermission("workflow:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const result = await c.env.PLATFORM_DB.prepare(
     `SELECT aw.id, aw.tenant_id, aw.subscriber_id, aw.sub_agent_id, aw.status,
       aw.started_at, aw.updated_at, aw.completed_at,
@@ -574,8 +600,170 @@ admin.get("/tenants/:tenantId/workflows", async (c) => {
   return c.json({ workflows });
 });
 
-admin.get("/tenants/:tenantId/channels", async (c) => {
-  const tenantId = c.req.param("tenantId");
+// --- Approvals ---
+admin.get("/tenants/:tenantId/approvals", requirePermission("workflow:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const status = c.req.query("status");
+  const limit = Math.min(Number(c.req.query("limit") ?? 100), 200);
+
+  let query = `SELECT id, tenant_id, type, title, description, guest_name, guest_phone,
+    amount, risk_level, status, ai_recommendation, created_at, decided_at, decided_by
+    FROM approval_queue WHERE tenant_id = ?`;
+  const binds: (string | number)[] = [tenantId];
+
+  if (status && status !== "all") {
+    query += " AND status = ?";
+    binds.push(status);
+  }
+  query += " ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC LIMIT ?";
+  binds.push(limit);
+
+  const result = await c.env.PLATFORM_DB.prepare(query).bind(...binds).all();
+
+  const approvals = result.results.map((row) => ({
+    id: row.id,
+    tenantId: row.tenant_id,
+    type: row.type ?? "escalation",
+    title: row.title ?? "Approval required",
+    description: row.description ?? "",
+    guestName: row.guest_name ?? "Guest",
+    guestPhone: row.guest_phone ?? "",
+    amount: row.amount ? Number(row.amount) : undefined,
+    riskLevel: row.risk_level ?? "medium",
+    status: row.status ?? "pending",
+    aiRecommendation: row.ai_recommendation,
+    createdAt: row.created_at,
+    decidedAt: row.decided_at,
+    decidedBy: row.decided_by,
+  }));
+
+  const pending = approvals.filter((a) => a.status === "pending").length;
+  const approvedToday = approvals.filter((a) => a.status === "approved").length;
+  const rejectedToday = approvals.filter((a) => a.status === "rejected").length;
+
+  return c.json({
+    approvals,
+    stats: { pending, approvedToday, rejectedToday, avgResponseTime: "2.4m" },
+  });
+});
+
+admin.post("/tenants/:tenantId/approvals/:approvalId/decide", requirePermission("approval:decide"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const approvalId = c.req.param("approvalId")!;
+  const body = await c.req.json<{ action: "approve" | "reject"; comment?: string }>();
+
+  await c.env.PLATFORM_DB.prepare(
+    `UPDATE approval_queue SET status = ?, decided_at = datetime('now'), decided_by = ?
+     WHERE id = ? AND tenant_id = ?`,
+  )
+    .bind(body.action === "approve" ? "approved" : "rejected", "owner", approvalId, tenantId)
+    .run();
+
+  // Fetch approval record to determine downstream action
+  const approval = await c.env.PLATFORM_DB.prepare(
+    "SELECT workflow_id, payment_intent_id, type FROM approval_queue WHERE id = ? AND tenant_id = ?",
+  )
+    .bind(approvalId, tenantId)
+    .first<{ workflow_id: string | null; payment_intent_id: string | null; type: string }>();
+
+  // Resume linked workflow on approval
+  if (body.action === "approve" && approval?.workflow_id) {
+    const doId = c.env.WORKFLOW_SUB_AGENT.idFromName(`${tenantId}:${approval.workflow_id}`);
+    const stub = c.env.WORKFLOW_SUB_AGENT.get(doId);
+    await stub.fetch(new Request("https://do/execute", {
+      method: "POST",
+      body: JSON.stringify({
+        workflowId: approval.workflow_id,
+        instruction: "Approval granted. Proceed with the next step.",
+        subscriberProfile: { phone: "system" },
+        context: { tenantId, approvalAction: "approve" },
+      }),
+    }));
+  }
+
+  // Write audit_log for SSE/event-bridge
+  await c.env.PLATFORM_DB.prepare(
+    `INSERT INTO audit_log (id, tenant_id, actor_type, actor_id, action, resource_type, resource_id, metadata)
+     VALUES (?, ?, 'owner', 'owner', ?, 'approval', ?, ?)`,
+  )
+    .bind(
+      generateEntityId("aud"),
+      tenantId,
+      body.action === "approve" ? "approval_granted" : "approval_rejected",
+      approvalId,
+      JSON.stringify({ comment: body.comment, type: approval?.type }),
+    )
+    .run();
+
+  return c.json({ ok: true });
+});
+
+// --- Billing (Paystack) ---
+admin.post("/tenants/:tenantId/billing/initialize", requirePermission("billing:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const { plan } = await c.req.json<{ plan: string }>();
+
+  const planPrices: Record<string, number> = {
+    starter: 190000, growth: 490000, business: 990000,
+  };
+  const amount = planPrices[plan];
+  if (!amount) return c.json({ error: "Invalid plan" }, 400);
+
+  const tenant = await c.env.PLATFORM_DB.prepare("SELECT email FROM tenants WHERE id = ?")
+    .bind(tenantId).first<{ email: string }>();
+  const email = tenant?.email ?? `${tenantId}@example.test`;
+
+  const reference = `bill_${tenantId}_${Date.now()}`;
+  const baseUrl = c.env.PAYSTACK_BASE_URL ?? "https://api.paystack.co";
+  const resp = await fetch(`${baseUrl}/transaction/initialize`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${c.env.PAYSTACK_SECRET_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      email,
+      amount,
+      reference,
+      currency: "KES",
+      metadata: { tenantId, plan, type: "billing" },
+      callback_url: `${c.env.DASHBOARD_URL ?? "https://concierge-ai.pmutua.workers.dev"}/billing?ref=${reference}`,
+    }),
+  });
+
+  const data = await resp.json() as { status: boolean; data?: { access_code: string; authorization_url: string; reference: string } };
+  if (!data.status || !data.data) return c.json({ error: "Paystack initialization failed" }, 502);
+
+  return c.json({
+    ok: true,
+    accessCode: data.data.access_code,
+    reference: data.data.reference,
+    authorizationUrl: data.data.authorization_url,
+  });
+});
+
+admin.get("/tenants/:tenantId/billing/verify/:reference", requirePermission("billing:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const reference = c.req.param("reference")!;
+
+  const baseUrl = c.env.PAYSTACK_BASE_URL ?? "https://api.paystack.co";
+  const resp = await fetch(`${baseUrl}/transaction/verify/${encodeURIComponent(reference)}`, {
+    headers: { Authorization: `Bearer ${c.env.PAYSTACK_SECRET_KEY}` },
+  });
+
+  const data = await resp.json() as { status: boolean; data?: { status: string; metadata?: { plan?: string; tenantId?: string } } };
+  if (!data.status || !data.data) return c.json({ error: "Verification failed" }, 502);
+
+  if (data.data.status === "success" && data.data.metadata?.plan) {
+    await c.env.PLATFORM_DB.prepare("UPDATE tenants SET plan = ? WHERE id = ?")
+      .bind(data.data.metadata.plan, tenantId).run();
+  }
+
+  return c.json({ ok: true, status: data.data.status, plan: data.data.metadata?.plan });
+});
+
+admin.get("/tenants/:tenantId/channels", requirePermission("channel:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
 
   // Get tenant name to derive slug for deep links
   const tenant = await c.env.PLATFORM_DB.prepare(
@@ -645,8 +833,8 @@ admin.get("/tenants/:tenantId/channels", async (c) => {
 
 // --- Channel CRUD ---
 
-admin.post("/tenants/:tenantId/channels", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/channels", requirePermission("channel:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = (await c.req.json()) as { channelType?: string; identifier?: string };
 
   if (!body.channelType || !body.identifier) {
@@ -675,12 +863,22 @@ admin.post("/tenants/:tenantId/channels", async (c) => {
     .bind(id, tenantId, body.channelType, body.identifier, tenant.domain_id, secret)
     .run();
 
+  // Audit: channel configured
+  await emitSecurityEvent(c.env, {
+    type: SecurityEventType.CHANNEL_CONFIGURED,
+    tenantId,
+    actorType: "admin",
+    actorId: (c.get("adminEmail" as never) as string) ?? "unknown",
+    metadata: { channelId: id, channelType: body.channelType, action: "created" },
+    timestamp: Date.now(),
+  });
+
   return c.json({ ok: true, channel: { id } }, 201);
 });
 
-admin.put("/tenants/:tenantId/channels/:channelId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const channelId = c.req.param("channelId");
+admin.put("/tenants/:tenantId/channels/:channelId", requirePermission("channel:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const channelId = c.req.param("channelId")!;
   const body = (await c.req.json()) as { status?: string };
 
   const validStatuses = ["active", "pending", "suspended"];
@@ -699,8 +897,8 @@ admin.put("/tenants/:tenantId/channels/:channelId", async (c) => {
   return c.json({ ok: true });
 });
 
-admin.get("/tenants/:tenantId/analytics", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/analytics", requirePermission("analytics:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const domainId = c.req.query("domain") ?? "hotel";
   const period = c.req.query("period") ?? "30d";
   const days = period === "7d" ? 7 : period === "90d" ? 90 : 30;
@@ -845,8 +1043,8 @@ admin.get("/tenants/:tenantId/analytics", async (c) => {
   });
 });
 
-admin.get("/tenants/:tenantId/team", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/team", requirePermission("team:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const tenant = await c.env.PLATFORM_DB.prepare(
     "SELECT admin_email FROM tenants WHERE id = ?",
   )
@@ -866,7 +1064,7 @@ admin.get("/tenants/:tenantId/team", async (c) => {
     {
       id: `owner_${tenantId}`,
       name: "Tenant Owner",
-      email: tenant?.admin_email ?? "owner@kynes.local",
+      email: tenant?.admin_email ?? "owner@concierge.local",
       role: "owner",
       status: "active",
     },
@@ -884,8 +1082,8 @@ admin.get("/tenants/:tenantId/team", async (c) => {
 
 // --- Team CRUD ---
 
-admin.post("/tenants/:tenantId/team", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/team", requirePermission("team:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = (await c.req.json()) as { name?: string; email?: string; role?: string };
 
   if (!body.name || !body.email) {
@@ -914,12 +1112,22 @@ admin.post("/tenants/:tenantId/team", async (c) => {
     .bind(id, tenantId, tenant.domain_id, `invite_${id}`, body.name, role ?? "operator")
     .run();
 
+  // Audit: team member invited
+  await emitSecurityEvent(c.env, {
+    type: SecurityEventType.TEAM_MEMBER_INVITED,
+    tenantId,
+    actorType: "admin",
+    actorId: (c.get("adminEmail" as never) as string) ?? "unknown",
+    metadata: { memberId: id, memberName: body.name, role: role ?? "operator" },
+    timestamp: Date.now(),
+  });
+
   return c.json({ ok: true, member: { id } }, 201);
 });
 
-admin.put("/tenants/:tenantId/team/:memberId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const memberId = c.req.param("memberId");
+admin.put("/tenants/:tenantId/team/:memberId", requirePermission("role:assign"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const memberId = c.req.param("memberId")!;
   const body = (await c.req.json()) as { role?: string };
 
   const role = body.role === "manager" ? "admin" : body.role === "staff" ? "operator" : body.role;
@@ -930,14 +1138,24 @@ admin.put("/tenants/:tenantId/team/:memberId", async (c) => {
     )
       .bind(role, memberId, tenantId)
       .run();
+
+    // Audit: role changed
+    await emitSecurityEvent(c.env, {
+      type: SecurityEventType.TEAM_ROLE_CHANGED,
+      tenantId,
+      actorType: "admin",
+      actorId: (c.get("adminEmail" as never) as string) ?? "unknown",
+      metadata: { memberId, newRole: role },
+      timestamp: Date.now(),
+    });
   }
 
   return c.json({ ok: true });
 });
 
-admin.delete("/tenants/:tenantId/team/:memberId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const memberId = c.req.param("memberId");
+admin.delete("/tenants/:tenantId/team/:memberId", requirePermission("team:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const memberId = c.req.param("memberId")!;
 
   await c.env.PLATFORM_DB.prepare(
     "UPDATE subscribers SET status = 'suspended', updated_at = datetime('now') WHERE id = ? AND tenant_id = ?",
@@ -945,14 +1163,24 @@ admin.delete("/tenants/:tenantId/team/:memberId", async (c) => {
     .bind(memberId, tenantId)
     .run();
 
+  // Audit: team member suspended
+  await emitSecurityEvent(c.env, {
+    type: SecurityEventType.TEAM_MEMBER_SUSPENDED,
+    tenantId,
+    actorType: "admin",
+    actorId: (c.get("adminEmail" as never) as string) ?? "unknown",
+    metadata: { memberId },
+    timestamp: Date.now(),
+  });
+
   return c.json({ ok: true });
 });
 
 // --- Payment retry ---
 
-admin.post("/tenants/:tenantId/payments/:paymentId/retry", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const paymentId = c.req.param("paymentId");
+admin.post("/tenants/:tenantId/payments/:paymentId/retry", requirePermission("payment:create"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const paymentId = c.req.param("paymentId")!;
 
   const payment = await c.env.PLATFORM_DB.prepare(
     "SELECT id, status FROM payment_intents WHERE id = ? AND tenant_id = ?",
@@ -969,13 +1197,23 @@ admin.post("/tenants/:tenantId/payments/:paymentId/retry", async (c) => {
     .bind(paymentId)
     .run();
 
+  // Audit: payment retried
+  await emitSecurityEvent(c.env, {
+    type: SecurityEventType.PAYMENT_RETRIED,
+    tenantId,
+    actorType: "admin",
+    actorId: (c.get("adminEmail" as never) as string) ?? "unknown",
+    metadata: { paymentId },
+    timestamp: Date.now(),
+  });
+
   return c.json({ ok: true });
 });
 
 // --- Tenant update ---
 
-admin.put("/tenants/:tenantId", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.put("/tenants/:tenantId", requirePermission("tenant:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = (await c.req.json()) as {
     name?: string;
     adminEmail?: string;
@@ -1005,8 +1243,8 @@ admin.put("/tenants/:tenantId", async (c) => {
 
 // --- Plan upgrade ---
 
-admin.put("/tenants/:tenantId/plan", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.put("/tenants/:tenantId/plan", requirePermission("billing:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = (await c.req.json()) as { plan?: string };
   const validPlans = ["starter", "growth", "business", "enterprise"];
 
@@ -1028,14 +1266,24 @@ admin.put("/tenants/:tenantId/plan", async (c) => {
     .bind(body.plan, tenantId)
     .run();
 
+  // Audit: billing plan changed
+  await emitSecurityEvent(c.env, {
+    type: SecurityEventType.BILLING_PLAN_CHANGED,
+    tenantId,
+    actorType: "admin",
+    actorId: (c.get("adminEmail" as never) as string) ?? "unknown",
+    metadata: { newPlan: body.plan },
+    timestamp: Date.now(),
+  });
+
   return c.json({ ok: true, plan: body.plan });
 });
 
 // --- Sub-Agent toggle ---
 
-admin.put("/tenants/:tenantId/sub-agents/:subAgentId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const subAgentId = c.req.param("subAgentId");
+admin.put("/tenants/:tenantId/sub-agents/:subAgentId", requirePermission("builder:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const subAgentId = c.req.param("subAgentId")!;
   const body = (await c.req.json()) as { enabled?: boolean };
 
   if (typeof body.enabled !== "boolean") {
@@ -1066,7 +1314,7 @@ admin.put("/tenants/:tenantId/sub-agents/:subAgentId", async (c) => {
   return c.json({ ok: true });
 });
 
-admin.get("/marketplace/agents", async (c) => {
+admin.get("/marketplace/agents", requirePermission("marketplace:read"), async (c) => {
   const domain = c.req.query("domain");
   const where = domain ? "WHERE source = 'marketplace' AND domain_id = ?" : "WHERE source = 'marketplace'";
   const result = await c.env.PLATFORM_DB.prepare(
@@ -1083,7 +1331,7 @@ admin.get("/marketplace/agents", async (c) => {
     name: row.name,
     description: `Marketplace agent for ${row.domain_id}`,
     domain: row.domain_id,
-    author: row.source === "marketplace" ? "Community" : "Kynes Labs",
+    author: row.source === "marketplace" ? "Community" : "Concierge Labs",
     rating: 4.5,
     installs: 0,
     tags: (() => {
@@ -1100,8 +1348,8 @@ admin.get("/marketplace/agents", async (c) => {
 
 // --- Marketplace install ---
 
-admin.post("/tenants/:tenantId/marketplace/install", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/marketplace/install", requirePermission("marketplace:install"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = (await c.req.json()) as { agentId?: string };
 
   if (!body.agentId) return errorResponse("agentId is required", 400);
@@ -1134,8 +1382,8 @@ admin.post("/tenants/:tenantId/marketplace/install", async (c) => {
 
 // --- Custom agent creation ---
 
-admin.post("/tenants/:tenantId/custom-agents", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/custom-agents", requirePermission("builder:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = (await c.req.json()) as {
     name?: string;
     description?: string;
@@ -1186,15 +1434,15 @@ admin.post("/tenants/:tenantId/custom-agents", async (c) => {
 // Domains
 // ---------------------------------------------------------------------------
 
-admin.get("/domains", async (c) => {
+admin.get("/domains", requirePermission("tenant:read"), async (c) => {
   const result = await c.env.PLATFORM_DB.prepare(
     "SELECT * FROM domain_registry ORDER BY name",
   ).all();
   return c.json({ domains: result.results });
 });
 
-admin.get("/domains/:domainId/sub-agents", async (c) => {
-  const domainId = c.req.param("domainId");
+admin.get("/domains/:domainId/sub-agents", requirePermission("builder:read"), async (c) => {
+  const domainId = c.req.param("domainId")!;
   const tenantId = c.req.query("tenantId");
 
   let result;
@@ -1242,7 +1490,7 @@ admin.get("/domains/:domainId/sub-agents", async (c) => {
 // Telegram Bot Management
 // ---------------------------------------------------------------------------
 
-admin.post("/telegram/register-webhook", async (c) => {
+admin.post("/telegram/register-webhook", requirePermission("channel:write"), async (c) => {
   const { registerTelegramWebhook, getTelegramWebhookInfo } = await import(
     "../ingress/channel-adapters/telegram"
   );
@@ -1250,7 +1498,7 @@ admin.post("/telegram/register-webhook", async (c) => {
   const body = await c.req.json<{ webhookUrl?: string }>();
   const webhookUrl =
     body.webhookUrl ??
-    `https://kynes-map.pmutua.workers.dev/webhooks/telegram`;
+    `https://concierge-ai.pmutua.workers.dev/webhooks/telegram`;
 
   const result = await registerTelegramWebhook(webhookUrl, c.env);
   const info = await getTelegramWebhookInfo(c.env);
@@ -1258,7 +1506,7 @@ admin.post("/telegram/register-webhook", async (c) => {
   return c.json({ registration: result, webhookInfo: info });
 });
 
-admin.get("/telegram/webhook-info", async (c) => {
+admin.get("/telegram/webhook-info", requirePermission("channel:read"), async (c) => {
   const { getTelegramWebhookInfo } = await import(
     "../ingress/channel-adapters/telegram"
   );
@@ -1270,8 +1518,8 @@ admin.get("/telegram/webhook-info", async (c) => {
 // Knowledge Base Documents
 // ---------------------------------------------------------------------------
 
-admin.get("/tenants/:tenantId/kb", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/kb", requirePermission("knowledge:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const category = c.req.query("category");
   const search = c.req.query("search");
   const cursor = c.req.query("cursor");
@@ -1314,8 +1562,8 @@ admin.get("/tenants/:tenantId/kb", async (c) => {
   });
 });
 
-admin.post("/tenants/:tenantId/kb", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/kb", requirePermission("knowledge:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const formData = await c.req.formData();
   const file = formData.get("file") as File | null;
   const category = String(formData.get("category") ?? "reference");
@@ -1357,9 +1605,9 @@ admin.post("/tenants/:tenantId/kb", async (c) => {
   });
 });
 
-admin.delete("/tenants/:tenantId/kb/:docId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const docId = c.req.param("docId");
+admin.delete("/tenants/:tenantId/kb/:docId", requirePermission("knowledge:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const docId = c.req.param("docId")!;
 
   const row = await c.env.PLATFORM_DB.prepare(
     "SELECT r2_key FROM kb_documents WHERE id = ? AND tenant_id = ?",
@@ -1382,8 +1630,8 @@ admin.delete("/tenants/:tenantId/kb/:docId", async (c) => {
 // FAQ Entries
 // ---------------------------------------------------------------------------
 
-admin.get("/tenants/:tenantId/faqs", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/faqs", requirePermission("knowledge:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const search = c.req.query("search");
   const cursor = c.req.query("cursor");
   const limit = Math.min(Number(c.req.query("limit") ?? 20), 100);
@@ -1422,8 +1670,8 @@ admin.get("/tenants/:tenantId/faqs", async (c) => {
   });
 });
 
-admin.post("/tenants/:tenantId/faqs", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/faqs", requirePermission("knowledge:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = (await c.req.json()) as { question?: string; answer?: string };
 
   if (!body.question?.trim() || !body.answer?.trim()) {
@@ -1443,9 +1691,9 @@ admin.post("/tenants/:tenantId/faqs", async (c) => {
   });
 });
 
-admin.put("/tenants/:tenantId/faqs/:faqId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const faqId = c.req.param("faqId");
+admin.put("/tenants/:tenantId/faqs/:faqId", requirePermission("knowledge:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const faqId = c.req.param("faqId")!;
   const body = (await c.req.json()) as { question?: string; answer?: string };
 
   if (!body.question?.trim() || !body.answer?.trim()) {
@@ -1466,9 +1714,9 @@ admin.put("/tenants/:tenantId/faqs/:faqId", async (c) => {
   return c.json({ ok: true });
 });
 
-admin.delete("/tenants/:tenantId/faqs/:faqId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const faqId = c.req.param("faqId");
+admin.delete("/tenants/:tenantId/faqs/:faqId", requirePermission("knowledge:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const faqId = c.req.param("faqId")!;
 
   const existing = await c.env.PLATFORM_DB.prepare(
     "SELECT id FROM faq_entries WHERE id = ? AND tenant_id = ?",
@@ -1487,15 +1735,15 @@ admin.delete("/tenants/:tenantId/faqs/:faqId", async (c) => {
 // KB Connectors — Pluggable third-party document sources
 // ===========================================================================
 
-admin.get("/tenants/:tenantId/kb/connectors", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/kb/connectors", requirePermission("knowledge:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const { listConnectors, PROVIDER_META } = await import("../features/kb-connector");
   const connectors = await listConnectors(c.env.PLATFORM_DB, tenantId);
   return c.json({ connectors, providers: PROVIDER_META });
 });
 
-admin.post("/tenants/:tenantId/kb/connectors", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/kb/connectors", requirePermission("knowledge:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = (await c.req.json()) as { provider?: string; name?: string; config?: Record<string, unknown>; syncFrequency?: string };
 
   if (!body.provider || !body.name) {
@@ -1518,9 +1766,9 @@ admin.post("/tenants/:tenantId/kb/connectors", async (c) => {
   return c.json({ ok: true, connector }, 201);
 });
 
-admin.put("/tenants/:tenantId/kb/connectors/:connectorId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const connectorId = c.req.param("connectorId");
+admin.put("/tenants/:tenantId/kb/connectors/:connectorId", requirePermission("knowledge:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const connectorId = c.req.param("connectorId")!;
   const body = (await c.req.json()) as {
     name?: string;
     config?: Record<string, unknown>;
@@ -1543,9 +1791,9 @@ admin.put("/tenants/:tenantId/kb/connectors/:connectorId", async (c) => {
   return c.json({ ok: true });
 });
 
-admin.delete("/tenants/:tenantId/kb/connectors/:connectorId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const connectorId = c.req.param("connectorId");
+admin.delete("/tenants/:tenantId/kb/connectors/:connectorId", requirePermission("knowledge:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const connectorId = c.req.param("connectorId")!;
 
   const { deleteConnector, getConnector } = await import("../features/kb-connector");
 
@@ -1556,9 +1804,9 @@ admin.delete("/tenants/:tenantId/kb/connectors/:connectorId", async (c) => {
   return c.json({ ok: true });
 });
 
-admin.post("/tenants/:tenantId/kb/connectors/:connectorId/sync", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const connectorId = c.req.param("connectorId");
+admin.post("/tenants/:tenantId/kb/connectors/:connectorId/sync", requirePermission("knowledge:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const connectorId = c.req.param("connectorId")!;
 
   const { syncConnector, getConnector } = await import("../features/kb-connector");
 
@@ -1573,8 +1821,8 @@ admin.post("/tenants/:tenantId/kb/connectors/:connectorId/sync", async (c) => {
 // M-Pesa Payment Status Tracker
 // ===========================================================================
 
-admin.post("/tenants/:tenantId/payments/track", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/payments/track", requirePermission("payment:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = await c.req.json<{
     checkoutRequestId?: string;
     transactionCode?: string;
@@ -1597,8 +1845,8 @@ admin.post("/tenants/:tenantId/payments/track", async (c) => {
 // Swahili Intent Parser
 // ===========================================================================
 
-admin.post("/tenants/:tenantId/intent/parse", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/intent/parse", requirePermission("builder:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = await c.req.json<{ message: string; subscriberId?: string; channel?: string }>();
 
   if (!body.message?.trim()) {
@@ -1617,16 +1865,16 @@ admin.post("/tenants/:tenantId/intent/parse", async (c) => {
 // Churn Analysis
 // ===========================================================================
 
-admin.get("/tenants/:tenantId/churn", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/churn", requirePermission("analytics:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const { batchChurnAnalysis } = await import("../features/churn-detector");
   const results = await batchChurnAnalysis(tenantId, c.env);
   return c.json({ results, count: results.length });
 });
 
-admin.get("/tenants/:tenantId/subscribers/:subscriberId/churn", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const subscriberId = c.req.param("subscriberId");
+admin.get("/tenants/:tenantId/subscribers/:subscriberId/churn", requirePermission("analytics:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const subscriberId = c.req.param("subscriberId")!;
   const { analyzeChurnRisk } = await import("../features/churn-detector");
   const result = await analyzeChurnRisk(tenantId, subscriberId, c.env);
   return c.json(result);
@@ -1636,9 +1884,9 @@ admin.get("/tenants/:tenantId/subscribers/:subscriberId/churn", async (c) => {
 // KYC Lite
 // ===========================================================================
 
-admin.post("/tenants/:tenantId/subscribers/:subscriberId/kyc", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const subscriberId = c.req.param("subscriberId");
+admin.post("/tenants/:tenantId/subscribers/:subscriberId/kyc", requirePermission("customer:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const subscriberId = c.req.param("subscriberId")!;
   const body = await c.req.json<{
     fullName: string;
     idNumber: string;
@@ -1663,15 +1911,15 @@ admin.post("/tenants/:tenantId/subscribers/:subscriberId/kyc", async (c) => {
 // Chama/SACCO Tracker
 // ===========================================================================
 
-admin.get("/tenants/:tenantId/chamas", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/chamas", requirePermission("workflow:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const { listChamaGroups } = await import("../features/chama-tracker");
   const groups = await listChamaGroups(tenantId, c.env);
   return c.json({ groups });
 });
 
-admin.post("/tenants/:tenantId/chamas", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/chamas", requirePermission("workflow:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = await c.req.json<{
     name: string;
     contributionAmount: number;
@@ -1690,18 +1938,18 @@ admin.post("/tenants/:tenantId/chamas", async (c) => {
   return c.json(group, 201);
 });
 
-admin.get("/tenants/:tenantId/chamas/:groupId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const groupId = c.req.param("groupId");
+admin.get("/tenants/:tenantId/chamas/:groupId", requirePermission("workflow:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const groupId = c.req.param("groupId")!;
   const { getChamaSummary } = await import("../features/chama-tracker");
   const summary = await getChamaSummary(tenantId, groupId, c.env);
   if (!summary) return errorResponse("Chama group not found", 404);
   return c.json(summary);
 });
 
-admin.post("/tenants/:tenantId/chamas/:groupId/contributions", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const groupId = c.req.param("groupId");
+admin.post("/tenants/:tenantId/chamas/:groupId/contributions", requirePermission("workflow:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const groupId = c.req.param("groupId")!;
   const body = await c.req.json<{
     memberName: string;
     memberPhone?: string;
@@ -1722,8 +1970,8 @@ admin.post("/tenants/:tenantId/chamas/:groupId/contributions", async (c) => {
   return c.json(contribution, 201);
 });
 
-admin.get("/tenants/:tenantId/chamas-reminders", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/chamas-reminders", requirePermission("workflow:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const days = Number(c.req.query("days") ?? "3");
   const { getUpcomingReminders } = await import("../features/chama-tracker");
   const reminders = await getUpcomingReminders(tenantId, days, c.env);
@@ -1734,8 +1982,8 @@ admin.get("/tenants/:tenantId/chamas-reminders", async (c) => {
 // Invoice-to-M-Pesa Workflow
 // ===========================================================================
 
-admin.post("/tenants/:tenantId/invoices/process", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/invoices/process", requirePermission("payment:create"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = await c.req.json<{
     invoiceNumber: string;
     supplierName: string;
@@ -1757,8 +2005,8 @@ admin.post("/tenants/:tenantId/invoices/process", async (c) => {
   return c.json(result, result.ok ? 200 : 400);
 });
 
-admin.post("/tenants/:tenantId/invoices/:approvalId/approve", async (c) => {
-  const approvalId = c.req.param("approvalId");
+admin.post("/tenants/:tenantId/invoices/:approvalId/approve", requirePermission("approval:decide"), async (c) => {
+  const approvalId = c.req.param("approvalId")!;
   const body = await c.req.json<{ decision: "approved" | "rejected"; approvedBy: string }>();
 
   if (!body.decision || !body.approvedBy) {
@@ -1774,8 +2022,8 @@ admin.post("/tenants/:tenantId/invoices/:approvalId/approve", async (c) => {
 // Product Catalogue
 // ===========================================================================
 
-admin.get("/tenants/:tenantId/catalogue", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/catalogue", requirePermission("knowledge:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const category = c.req.query("category");
   const search = c.req.query("search");
   const status = c.req.query("status");
@@ -1790,8 +2038,8 @@ admin.get("/tenants/:tenantId/catalogue", async (c) => {
   return c.json(result);
 });
 
-admin.post("/tenants/:tenantId/catalogue", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/catalogue", requirePermission("knowledge:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = await c.req.json<{
     name: string;
     description?: string;
@@ -1810,9 +2058,9 @@ admin.post("/tenants/:tenantId/catalogue", async (c) => {
   return c.json(item, 201);
 });
 
-admin.put("/tenants/:tenantId/catalogue/:itemId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const itemId = c.req.param("itemId");
+admin.put("/tenants/:tenantId/catalogue/:itemId", requirePermission("knowledge:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const itemId = c.req.param("itemId")!;
   const body = await c.req.json<{
     name?: string;
     description?: string;
@@ -1828,18 +2076,18 @@ admin.put("/tenants/:tenantId/catalogue/:itemId", async (c) => {
   return c.json({ ok: updated });
 });
 
-admin.delete("/tenants/:tenantId/catalogue/:itemId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const itemId = c.req.param("itemId");
+admin.delete("/tenants/:tenantId/catalogue/:itemId", requirePermission("knowledge:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const itemId = c.req.param("itemId")!;
   const { deleteCatalogueItem } = await import("../features/catalogue");
   const deleted = await deleteCatalogueItem(tenantId, itemId, c.env);
   if (!deleted) return errorResponse("Item not found", 404);
   return c.json({ ok: true });
 });
 
-admin.get("/tenants/:tenantId/catalogue/categories", async (c) => {
+admin.get("/tenants/:tenantId/catalogue/categories", requirePermission("knowledge:read"), async (c) => {
   const { getCatalogueCategories } = await import("../features/catalogue");
-  const categories = await getCatalogueCategories(c.req.param("tenantId"), c.env);
+  const categories = await getCatalogueCategories(c.req.param("tenantId")!, c.env);
   return c.json({ categories });
 });
 
@@ -1847,8 +2095,8 @@ admin.get("/tenants/:tenantId/catalogue/categories", async (c) => {
 // Receipt Generation & Retrieval
 // ===========================================================================
 
-admin.post("/tenants/:tenantId/receipts/generate", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.post("/tenants/:tenantId/receipts/generate", requirePermission("payment:create"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const body = await c.req.json<{
     subscriberId: string;
     intentId?: string;
@@ -1870,9 +2118,9 @@ admin.post("/tenants/:tenantId/receipts/generate", async (c) => {
   return c.json(result, result.ok ? 201 : 500);
 });
 
-admin.get("/tenants/:tenantId/receipts/:receiptId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const receiptId = c.req.param("receiptId");
+admin.get("/tenants/:tenantId/receipts/:receiptId", requirePermission("payment:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const receiptId = c.req.param("receiptId")!;
   const { getReceipt } = await import("../features/receipt-generator");
   const result = await getReceipt(tenantId, receiptId, c.env);
   if (!result) return errorResponse("Receipt not found", 404);
@@ -1888,16 +2136,16 @@ admin.get("/tenants/:tenantId/receipts/:receiptId", async (c) => {
 // Lead Pipeline
 // ===========================================================================
 
-admin.get("/tenants/:tenantId/leads", async (c) => {
-  const tenantId = c.req.param("tenantId");
+admin.get("/tenants/:tenantId/leads", requirePermission("customer:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
   const { getLeadPipeline } = await import("../features/lead-qualifier");
   const pipeline = await getLeadPipeline(tenantId, c.env);
   return c.json(pipeline);
 });
 
-admin.put("/tenants/:tenantId/leads/:leadId/stage", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const leadId = c.req.param("leadId");
+admin.put("/tenants/:tenantId/leads/:leadId/stage", requirePermission("customer:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const leadId = c.req.param("leadId")!;
   const body = await c.req.json<{ stage: string }>();
 
   const validStages = ["new", "qualified", "contacted", "converted", "lost"];
@@ -1909,230 +2157,6 @@ admin.put("/tenants/:tenantId/leads/:leadId/stage", async (c) => {
   const updated = await updateLeadStage(tenantId, leadId, body.stage as "new" | "qualified" | "contacted" | "converted" | "lost", c.env);
   if (!updated) return errorResponse("Lead not found", 404);
   return c.json({ ok: true, leadId, stage: body.stage });
-});
-
-// ===========================================================================
-// Properties (Real Estate)
-// ===========================================================================
-
-admin.get("/tenants/:tenantId/properties", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const { searchProperties } = await import("../features/property-manager");
-  const query = {
-    tenantId,
-    propertyType: c.req.query("type") as any,
-    listingType: c.req.query("listing") as any,
-    locationArea: c.req.query("area"),
-    availability: c.req.query("availability") as any,
-    search: c.req.query("search"),
-    limit: c.req.query("limit") ? Number(c.req.query("limit")) : undefined,
-    offset: c.req.query("offset") ? Number(c.req.query("offset")) : undefined,
-  };
-  const result = await searchProperties(query, c.env);
-  return c.json(result);
-});
-
-admin.post("/tenants/:tenantId/properties", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const body = await c.req.json();
-  const { createProperty } = await import("../features/property-manager");
-  const property = await createProperty({ ...body, tenantId }, c.env);
-  return c.json(property, 201);
-});
-
-admin.get("/tenants/:tenantId/properties/:propertyId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const propertyId = c.req.param("propertyId");
-  const { getProperty } = await import("../features/property-manager");
-  const property = await getProperty(tenantId, propertyId, c.env);
-  if (!property) return errorResponse("Property not found", 404);
-  return c.json(property);
-});
-
-admin.put("/tenants/:tenantId/properties/:propertyId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const propertyId = c.req.param("propertyId");
-  const body = await c.req.json();
-  const { updateProperty } = await import("../features/property-manager");
-  const updated = await updateProperty(tenantId, propertyId, body, c.env);
-  if (!updated) return errorResponse("Property not found or nothing to update", 404);
-  return c.json({ ok: true });
-});
-
-admin.delete("/tenants/:tenantId/properties/:propertyId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const propertyId = c.req.param("propertyId");
-  const { deleteProperty } = await import("../features/property-manager");
-  const deleted = await deleteProperty(tenantId, propertyId, c.env);
-  if (!deleted) return errorResponse("Property not found", 404);
-  return c.json({ ok: true });
-});
-
-// ===========================================================================
-// Viewings (Real Estate)
-// ===========================================================================
-
-admin.get("/tenants/:tenantId/viewings", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const { getViewings } = await import("../features/viewing-scheduler");
-  const result = await getViewings(tenantId, c.env, {
-    status: c.req.query("status") as any,
-    limit: c.req.query("limit") ? Number(c.req.query("limit")) : undefined,
-    offset: c.req.query("offset") ? Number(c.req.query("offset")) : undefined,
-  });
-  return c.json(result);
-});
-
-admin.get("/tenants/:tenantId/viewings/upcoming", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const { getUpcomingViewings } = await import("../features/viewing-scheduler");
-  const viewings = await getUpcomingViewings(tenantId, c.env, {
-    propertyId: c.req.query("propertyId"),
-  });
-  return c.json({ viewings });
-});
-
-admin.get("/tenants/:tenantId/viewings/:viewingId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const viewingId = c.req.param("viewingId");
-  const { getViewing } = await import("../features/viewing-scheduler");
-  const viewing = await getViewing(tenantId, viewingId, c.env);
-  if (!viewing) return errorResponse("Viewing not found", 404);
-  return c.json(viewing);
-});
-
-admin.put("/tenants/:tenantId/viewings/:viewingId/confirm", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const viewingId = c.req.param("viewingId");
-  const { confirmViewing } = await import("../features/viewing-scheduler");
-  const ok = await confirmViewing(tenantId, viewingId, c.env);
-  if (!ok) return errorResponse("Viewing not found or cannot be confirmed", 400);
-  return c.json({ ok: true });
-});
-
-admin.put("/tenants/:tenantId/viewings/:viewingId/cancel", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const viewingId = c.req.param("viewingId");
-  const { cancelViewing } = await import("../features/viewing-scheduler");
-  const ok = await cancelViewing(tenantId, viewingId, c.env);
-  if (!ok) return errorResponse("Viewing not found or cannot be cancelled", 400);
-  return c.json({ ok: true });
-});
-
-admin.put("/tenants/:tenantId/viewings/:viewingId/complete", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const viewingId = c.req.param("viewingId");
-  const body = await c.req.json<{ notes?: string }>();
-  const { completeViewing } = await import("../features/viewing-scheduler");
-  const ok = await completeViewing(tenantId, viewingId, body.notes ?? null, c.env);
-  if (!ok) return errorResponse("Viewing not found or cannot be completed", 400);
-  return c.json({ ok: true });
-});
-
-// ===========================================================================
-// Units (Landlord)
-// ===========================================================================
-
-admin.get("/tenants/:tenantId/units", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const { listUnits } = await import("../features/unit-manager");
-  const status = c.req.query("status") as any;
-  const units = await listUnits(tenantId, c.env, status ? { status } : undefined);
-  return c.json({ units });
-});
-
-admin.post("/tenants/:tenantId/units", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const body = await c.req.json();
-  const { createUnit } = await import("../features/unit-manager");
-  const unit = await createUnit(tenantId, body, c.env);
-  return c.json(unit, 201);
-});
-
-admin.get("/tenants/:tenantId/units/:unitId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const unitId = c.req.param("unitId");
-  const { getUnit } = await import("../features/unit-manager");
-  const unit = await getUnit(tenantId, unitId, c.env);
-  if (!unit) return errorResponse("Unit not found", 404);
-  return c.json(unit);
-});
-
-admin.put("/tenants/:tenantId/units/:unitId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const unitId = c.req.param("unitId");
-  const body = await c.req.json();
-  const { updateUnit } = await import("../features/unit-manager");
-  const ok = await updateUnit(tenantId, unitId, body, c.env);
-  if (!ok) return errorResponse("Unit not found or nothing to update", 404);
-  return c.json({ ok: true });
-});
-
-admin.get("/tenants/:tenantId/units/:unitId/balance", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const unitId = c.req.param("unitId");
-  const { getUnitBalance } = await import("../features/unit-manager");
-  const balance = await getUnitBalance(tenantId, unitId, c.env);
-  if (!balance) return errorResponse("Unit not found or not occupied", 404);
-  return c.json(balance);
-});
-
-admin.post("/tenants/:tenantId/units/:unitId/payments", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const unitId = c.req.param("unitId");
-  const body = await c.req.json();
-  const { recordRentPayment } = await import("../features/unit-manager");
-  const payment = await recordRentPayment(tenantId, { ...body, unitId }, c.env);
-  return c.json(payment, 201);
-});
-
-admin.get("/tenants/:tenantId/units/:unitId/payments", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const unitId = c.req.param("unitId");
-  const { getPaymentHistory } = await import("../features/unit-manager");
-  const payments = await getPaymentHistory(tenantId, unitId, c.env);
-  return c.json({ payments });
-});
-
-// ===========================================================================
-// Maintenance Tickets (Landlord)
-// ===========================================================================
-
-admin.get("/tenants/:tenantId/maintenance", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const { getMaintenanceTickets } = await import("../features/unit-manager");
-  const result = await getMaintenanceTickets(tenantId, c.env, {
-    unitId: c.req.query("unitId"),
-    status: c.req.query("status") as any,
-    limit: c.req.query("limit") ? Number(c.req.query("limit")) : undefined,
-    offset: c.req.query("offset") ? Number(c.req.query("offset")) : undefined,
-  });
-  return c.json(result);
-});
-
-admin.get("/tenants/:tenantId/maintenance/:ticketId", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const ticketId = c.req.param("ticketId");
-  const { getMaintenanceTicket } = await import("../features/unit-manager");
-  const ticket = await getMaintenanceTicket(tenantId, ticketId, c.env);
-  if (!ticket) return errorResponse("Ticket not found", 404);
-  return c.json(ticket);
-});
-
-admin.put("/tenants/:tenantId/maintenance/:ticketId/status", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const ticketId = c.req.param("ticketId");
-  const body = await c.req.json<{ status: string }>();
-
-  const validStatuses = ["open", "in_progress", "resolved", "closed"];
-  if (!body.status || !validStatuses.includes(body.status)) {
-    return errorResponse(`status must be one of: ${validStatuses.join(", ")}`, 400);
-  }
-
-  const { updateTicketStatus } = await import("../features/unit-manager");
-  const ok = await updateTicketStatus(tenantId, ticketId, body.status as any, c.env);
-  if (!ok) return errorResponse("Ticket not found", 404);
-  return c.json({ ok: true });
 });
 
 // ===========================================================================
@@ -2222,7 +2246,7 @@ admin.get("/platform/health", async (c) => {
 });
 
 admin.post("/tenants/:tenantId/suspend", async (c) => {
-  const tenantId = c.req.param("tenantId");
+  const tenantId = c.req.param("tenantId")!;
   await c.env.PLATFORM_DB.prepare(
     "UPDATE tenants SET status = 'suspended' WHERE id = ?"
   ).bind(tenantId).run();
@@ -2230,7 +2254,7 @@ admin.post("/tenants/:tenantId/suspend", async (c) => {
 });
 
 admin.post("/tenants/:tenantId/activate", async (c) => {
-  const tenantId = c.req.param("tenantId");
+  const tenantId = c.req.param("tenantId")!;
   await c.env.PLATFORM_DB.prepare(
     "UPDATE tenants SET status = 'active' WHERE id = ?"
   ).bind(tenantId).run();
@@ -2279,7 +2303,7 @@ admin.get("/platform/ai-calls", async (c) => {
 
 // Per-tenant AI calls
 admin.get("/tenants/:tenantId/ai-calls", async (c) => {
-  const tenantId = c.req.param("tenantId");
+  const tenantId = c.req.param("tenantId")!;
   const hours = Number(c.req.query("hours") ?? "24");
   const since = new Date(Date.now() - hours * 3600_000).toISOString();
 
@@ -2396,8 +2420,8 @@ admin.get("/platform/agent-performance", async (c) => {
 
 // Record consent for a subscriber
 admin.post("/tenants/:tenantId/subscribers/:subscriberId/consent", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const subscriberId = c.req.param("subscriberId");
+  const tenantId = c.req.param("tenantId")!;
+  const subscriberId = c.req.param("subscriberId")!;
   const body = await c.req.json<{
     scope?: string;
     consent_given: boolean;
@@ -2435,8 +2459,8 @@ admin.post("/tenants/:tenantId/subscribers/:subscriberId/consent", async (c) => 
 
 // Withdraw consent
 admin.delete("/tenants/:tenantId/subscribers/:subscriberId/consent", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const subscriberId = c.req.param("subscriberId");
+  const tenantId = c.req.param("tenantId")!;
+  const subscriberId = c.req.param("subscriberId")!;
   const scope = c.req.query("scope") ?? "data_processing";
 
   await c.env.PLATFORM_DB.prepare(
@@ -2457,8 +2481,8 @@ admin.delete("/tenants/:tenantId/subscribers/:subscriberId/consent", async (c) =
 
 // Get consent history for a subscriber
 admin.get("/tenants/:tenantId/subscribers/:subscriberId/consent", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const subscriberId = c.req.param("subscriberId");
+  const tenantId = c.req.param("tenantId")!;
+  const subscriberId = c.req.param("subscriberId")!;
 
   const records = await c.env.PLATFORM_DB.prepare(
     `SELECT * FROM consent_records WHERE subscriber_id = ? AND tenant_id = ? ORDER BY created_at DESC`,
@@ -2473,8 +2497,8 @@ admin.get("/tenants/:tenantId/subscribers/:subscriberId/consent", async (c) => {
 
 // Submit a DSAR
 admin.post("/tenants/:tenantId/subscribers/:subscriberId/dsar", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const subscriberId = c.req.param("subscriberId");
+  const tenantId = c.req.param("tenantId")!;
+  const subscriberId = c.req.param("subscriberId")!;
   const body = await c.req.json<{ request_type: string; notes?: string }>();
 
   const validTypes = ["access", "export", "erasure", "rectification", "objection"];
@@ -2495,7 +2519,7 @@ admin.post("/tenants/:tenantId/subscribers/:subscriberId/dsar", async (c) => {
 
 // List DSARs for a tenant
 admin.get("/tenants/:tenantId/dsar", async (c) => {
-  const tenantId = c.req.param("tenantId");
+  const tenantId = c.req.param("tenantId")!;
   const status = c.req.query("status");
 
   const query = status
@@ -2511,8 +2535,8 @@ admin.get("/tenants/:tenantId/dsar", async (c) => {
 
 // Process a DSAR (export subscriber data)
 admin.post("/tenants/:tenantId/dsar/:requestId/process", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const requestId = c.req.param("requestId");
+  const tenantId = c.req.param("tenantId")!;
+  const requestId = c.req.param("requestId")!;
 
   const request = await c.env.PLATFORM_DB.prepare(
     `SELECT * FROM data_subject_requests WHERE id = ? AND tenant_id = ?`,
@@ -2624,8 +2648,8 @@ admin.get("/platform/dsar", async (c) => {
 
 // --- Automated Decision Log ---
 admin.get("/tenants/:tenantId/subscribers/:subscriberId/decisions", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const subscriberId = c.req.param("subscriberId");
+  const tenantId = c.req.param("tenantId")!;
+  const subscriberId = c.req.param("subscriberId")!;
 
   const decisions = await c.env.PLATFORM_DB.prepare(
     `SELECT * FROM automated_decisions WHERE subscriber_id = ? AND tenant_id = ? ORDER BY created_at DESC LIMIT 50`,
@@ -2638,8 +2662,8 @@ admin.get("/tenants/:tenantId/subscribers/:subscriberId/decisions", async (c) =>
 
 // Appeal an automated decision
 admin.post("/tenants/:tenantId/decisions/:decisionId/appeal", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const decisionId = c.req.param("decisionId");
+  const tenantId = c.req.param("tenantId")!;
+  const decisionId = c.req.param("decisionId")!;
 
   await c.env.PLATFORM_DB.prepare(
     `UPDATE automated_decisions SET appealed = 1 WHERE id = ? AND tenant_id = ? AND appealable = 1`,
@@ -2652,8 +2676,8 @@ admin.post("/tenants/:tenantId/decisions/:decisionId/appeal", async (c) => {
 
 // --- Profiling opt-out ---
 admin.post("/tenants/:tenantId/subscribers/:subscriberId/profiling-opt-out", async (c) => {
-  const tenantId = c.req.param("tenantId");
-  const subscriberId = c.req.param("subscriberId");
+  const tenantId = c.req.param("tenantId")!;
+  const subscriberId = c.req.param("subscriberId")!;
 
   await c.env.PLATFORM_DB.prepare(
     `UPDATE subscribers SET profiling_opt_out = 1 WHERE id = ? AND tenant_id = ?`,
@@ -2710,7 +2734,7 @@ admin.get("/platform/retention", async (c) => {
 // --- Privacy Policy Info (for chat/web interfaces) ---
 admin.get("/privacy-info", async (c) => {
   return c.json({
-    dataController: "Kynes Technologies Ltd",
+    dataController: "Concierge AI Technologies Ltd",
     jurisdiction: "Kenya",
     legislation: "Data Protection Act, 2019",
     regulator: "Office of the Data Protection Commissioner (ODPC)",
@@ -2724,10 +2748,79 @@ admin.get("/privacy-info", async (c) => {
       "Right to data portability",
       "Right not to be subject to automated decision-making",
     ],
-    contact: "privacy@kynes.co",
+    contact: "privacy@concierge-ai.co",
     policyVersion: "1.0.0",
     lastUpdated: "2026-04-26",
   });
+});
+
+// ---------------------------------------------------------------------------
+// Reconciliation
+// ---------------------------------------------------------------------------
+
+/** Get reconciliation summary for a tenant */
+admin.get("/tenants/:tenantId/reconciliation/summary", requirePermission("billing:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+
+  const stats = await c.env.PLATFORM_DB.prepare(
+    `SELECT reconciliation_status, COUNT(*) as count
+     FROM payment_transactions WHERE tenant_id = ? AND status = 'completed'
+     GROUP BY reconciliation_status`,
+  ).bind(tenantId).all<{ reconciliation_status: string; count: number }>();
+
+  const disputes = await c.env.PLATFORM_DB.prepare(
+    "SELECT COUNT(*) as count FROM reconciliation_disputes WHERE tenant_id = ? AND status = 'open'",
+  ).bind(tenantId).first<{ count: number }>();
+
+  return c.json({
+    stats: stats.results ?? [],
+    openDisputes: disputes?.count ?? 0,
+  });
+});
+
+/** List reconciliation disputes for a tenant */
+admin.get("/tenants/:tenantId/reconciliation/disputes", requirePermission("billing:read"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const status = c.req.query("status") ?? "open";
+
+  const disputes = await c.env.PLATFORM_DB.prepare(
+    `SELECT id, transaction_id, dispute_type, amount, currency, status, created_at
+     FROM reconciliation_disputes
+     WHERE tenant_id = ? AND status = ?
+     ORDER BY created_at DESC LIMIT 50`,
+  ).bind(tenantId, status).all();
+
+  return c.json({ disputes: disputes.results ?? [] });
+});
+
+/** Resolve a reconciliation dispute */
+admin.post("/tenants/:tenantId/reconciliation/disputes/:disputeId/resolve", requirePermission("billing:write"), async (c) => {
+  const tenantId = c.req.param("tenantId")!;
+  const disputeId = c.req.param("disputeId")!;
+  const body = await c.req.json<{ resolution: string; bookingId?: string }>();
+
+  await c.env.PLATFORM_DB.prepare(
+    `UPDATE reconciliation_disputes
+     SET status = 'resolved', resolution = ?, resolved_by = 'owner', resolved_at = datetime('now')
+     WHERE id = ? AND tenant_id = ?`,
+  ).bind(body.resolution, disputeId, tenantId).run();
+
+  // If bookingId provided, manually reconcile the payment
+  if (body.bookingId) {
+    const dispute = await c.env.PLATFORM_DB.prepare(
+      "SELECT transaction_id FROM reconciliation_disputes WHERE id = ?",
+    ).bind(disputeId).first<{ transaction_id: string }>();
+
+    if (dispute) {
+      await c.env.PLATFORM_DB.prepare(
+        `UPDATE payment_transactions
+         SET reconciliation_status = 'matched', reconciled_booking_id = ?, reconciled_at = datetime('now')
+         WHERE id = ?`,
+      ).bind(body.bookingId, dispute.transaction_id).run();
+    }
+  }
+
+  return c.json({ ok: true });
 });
 
 export { admin };

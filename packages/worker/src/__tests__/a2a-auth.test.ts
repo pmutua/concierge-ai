@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — A2A Auth Middleware Tests
+// Concierge AI — A2A Auth Middleware Tests
 // =============================================================================
 
 import { describe, it, expect } from "vitest";

@@ -16,7 +16,7 @@ export interface InboundMessage {
   senderPhone: string | null;
   body: string;
   timestamp: number;
-  isKynesInternal: boolean;
+  isInternal: boolean;
   metadata: Record<string, unknown>;
 }
 

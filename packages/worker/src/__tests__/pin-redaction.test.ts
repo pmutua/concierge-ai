@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — PIN Redaction Tests
+// Concierge AI — PIN Redaction Tests
 // =============================================================================
 
 import { describe, it, expect } from "vitest";

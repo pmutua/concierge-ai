@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Tenant Resolver Middleware
+// Concierge AI — Tenant Resolver Middleware
 // =============================================================================
 // Resolves channel surface identifiers to tenant + domain configuration.
 // Pattern from: OpenClaw routing/resolve-route.ts + moltworker auth/middleware.ts
@@ -7,7 +7,7 @@
 // Flow: channelIdentifier → KV lookup (fast) → D1 fallback → cache miss → 404
 // =============================================================================
 
-import type { Env, ChannelType, TenantChannelConfig, KynesInternalChannelConfig, ResolvedRoute } from "../../shared/types";
+import type { Env, ChannelType, TenantChannelConfig, InternalChannelConfig, ResolvedRoute } from "../../shared/types";
 import { buildSessionKey } from "../../shared/types";
 import { log } from "../../shared/utils";
 
@@ -18,7 +18,7 @@ function channelCacheKey(channelType: ChannelType, identifier: string): string {
 }
 
 /**
- * Resolve a channel surface to a route (tenant or Kynes-internal).
+ * Resolve a channel surface to a route (tenant or internal).
  *
  * 1. Check KV cache (fast path, ~1ms)
  * 2. Fallback to D1 query (~5ms)
@@ -35,7 +35,7 @@ export async function resolveRoute(
   // 1. Try KV cache
   const cached = await env.CACHE_KV.get(cacheKey, "json");
   if (cached) {
-    const config = cached as TenantChannelConfig | KynesInternalChannelConfig;
+    const config = cached as TenantChannelConfig | InternalChannelConfig;
     return buildRoute(config, channelType, senderId);
   }
 
@@ -57,15 +57,15 @@ export async function resolveRoute(
     return buildRoute(tenantRow, channelType, senderId);
   }
 
-  // 3. Try kynes_internal_channels
+  // 3. Try internal_channels
   const internalRow = await env.PLATFORM_DB.prepare(
     `SELECT id, channel_type, channel_identifier, target_agent, status
-     FROM kynes_internal_channels
+     FROM internal_channels
      WHERE channel_type = ? AND channel_identifier = ? AND status = 'active'
      LIMIT 1`,
   )
     .bind(channelType, channelIdentifier)
-    .first<KynesInternalChannelConfig>();
+    .first<InternalChannelConfig>();
 
   if (internalRow) {
     await env.CACHE_KV.put(cacheKey, JSON.stringify(internalRow), {
@@ -79,13 +79,13 @@ export async function resolveRoute(
 }
 
 function isTenantConfig(
-  config: TenantChannelConfig | KynesInternalChannelConfig,
+  config: TenantChannelConfig | InternalChannelConfig,
 ): config is TenantChannelConfig {
   return "tenantId" in config || "tenant_id" in config;
 }
 
 function buildRoute(
-  config: TenantChannelConfig | KynesInternalChannelConfig,
+  config: TenantChannelConfig | InternalChannelConfig,
   channelType: ChannelType,
   senderId: string,
 ): ResolvedRoute {
@@ -110,16 +110,16 @@ function buildRoute(
     };
   }
 
-  const internalConfig = config as KynesInternalChannelConfig;
+  const internalConfig = config as InternalChannelConfig;
   const targetAgent = internalConfig.targetAgent ?? (internalConfig as unknown as Record<string, string>).target_agent;
 
   return {
-    type: "kynes-internal",
+    type: "internal",
     tenantId: null,
     domainId: null,
     targetAgent,
     channelConfig: internalConfig,
-    sessionKey: `kynes-internal:${targetAgent}:${senderId}`,
+    sessionKey: `internal:${targetAgent}:${senderId}`,
   };
 }
 

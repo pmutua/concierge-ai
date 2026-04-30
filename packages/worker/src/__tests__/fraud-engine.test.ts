@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Fraud Engine Tests
+// Concierge AI — Fraud Engine Tests
 // =============================================================================
 
 import { describe, it, expect, vi } from "vitest";
@@ -35,7 +35,7 @@ function mockEnv(overrides?: {
       };
     }
     return {
-      bind: () => ({ first: () => Promise.resolve(null) }),
+      bind: () => ({ first: () => Promise.resolve(null), run: () => Promise.resolve() }),
     };
   });
 

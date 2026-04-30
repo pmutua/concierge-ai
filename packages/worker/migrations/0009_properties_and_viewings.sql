@@ -1,5 +1,5 @@
 -- =============================================================================
--- Kynes MAP — Properties, Viewings & Maintenance (D1)
+-- Concierge AI — Properties, Viewings & Maintenance (D1)
 -- =============================================================================
 -- Adds: properties table (real_estate domain), property_viewings,
 --       maintenance_tickets (landlord domain).

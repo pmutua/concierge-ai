@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Worker Entry Point
+// Concierge AI — Worker Entry Point
 // =============================================================================
 // Slim entry point: creates Hono app, mounts route groups, exports DO classes.
 // All route logic lives in src/routes/, queue logic in src/queue/.
@@ -18,6 +18,20 @@ import { onboarding } from "./routes/onboarding";
 import { chat } from "./routes/chat";
 import { handleQueueBatch } from "./queue/handler";
 import { runScheduledReminders } from "./features/reminder-engine";
+import { runReconciliation } from "./features/reconciliation-agent";
+
+// ---------------------------------------------------------------------------
+// Production safety guard — refuse to serve if ENVIRONMENT is misconfigured
+// ---------------------------------------------------------------------------
+
+function assertProductionSafety(env: Env): void {
+  if (env.ENVIRONMENT === "development" && env.DARAJA_ENV === "live") {
+    throw new Error(
+      "FATAL: ENVIRONMENT=development with DARAJA_ENV=live. Refusing to start. " +
+      "Dev-mode auth bypass must never run against production payment rails.",
+    );
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Hono App
@@ -75,15 +89,22 @@ app.route("/", a2a);
 
 export { DomainOrchestratorDO } from "./orchestrator/do";
 export { WorkflowSubAgentDO } from "./sub-agents/do";
-export { KynesInternalAgentDO } from "./internal/do";
+export { ConciergeInternalAgentDO } from "./internal/do";
 
 export default {
-  fetch: app.fetch,
+  fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    assertProductionSafety(env);
+    return app.fetch(request, env, ctx);
+  },
   queue: handleQueueBatch,
   async scheduled(controller: ScheduledController, env: Env, _ctx: ExecutionContext) {
     // Daily at 03:00 UTC — run reminder engine
     if (controller.cron === "0 3 * * *") {
       await runScheduledReminders(env);
+    }
+    // Every 5 minutes — autonomous payment reconciliation
+    if (controller.cron === "*/5 * * * *") {
+      await runReconciliation(env);
     }
   },
 } satisfies ExportedHandler<Env>;

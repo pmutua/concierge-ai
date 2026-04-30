@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — A2A / MCP OAuth2 Bearer Token Middleware
+// Concierge AI — A2A / MCP OAuth2 Bearer Token Middleware
 // =============================================================================
 // Validates JWT bearer tokens on A2A and MCP routes.
 // Uses LANGOPAY_A2A_SECRET as HMAC-SHA256 symmetric signing key.

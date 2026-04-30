@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — WhatsApp Channel Adapter
+// Concierge AI — WhatsApp Channel Adapter
 // =============================================================================
 // Implements the ChannelAdapter interface for WhatsApp Cloud API.
 // Pattern from: OpenClaw channels/whatsapp + moltworker's channel handling.
@@ -124,7 +124,7 @@ export const whatsappAdapter: ChannelAdapter = {
       senderPhone,
       body,
       timestamp: parseInt(message.timestamp, 10) * 1000,
-      isKynesInternal: false,
+      isInternal: false,
       metadata: {
         waMessageId: message.id,
         waProfileName: contact?.profile?.name,

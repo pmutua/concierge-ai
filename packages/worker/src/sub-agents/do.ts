@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — WorkflowSubAgentDO
+// Concierge AI — WorkflowSubAgentDO
 // =============================================================================
 // Durable Object: one per active workflow instance.
 // Executes workflow steps, calls tools (including LangoPay A2A), manages
@@ -310,6 +310,34 @@ If the task is complete, include [WORKFLOW_COMPLETE] in your response.`,
   private async persistState(): Promise<void> {
     if (!this.wfState) return;
     await this.state.storage.put("wfState", this.wfState);
+
+    // Sync state to D1 so admin dashboard shows live progress
+    await this.syncToD1();
+  }
+
+  /** Syncs workflow state to active_workflows D1 table for dashboard visibility */
+  private async syncToD1(): Promise<void> {
+    const wf = this.wfState;
+    if (!wf) return;
+
+    const currentStep = wf.steps.length > 0
+      ? wf.steps[wf.steps.length - 1].instruction.slice(0, 100)
+      : null;
+    const stepsJson = JSON.stringify(
+      wf.steps.map((s) => ({ id: s.id, status: s.status, ts: s.timestamp })),
+    );
+
+    try {
+      await this.env.PLATFORM_DB.prepare(
+        `UPDATE active_workflows
+         SET status = ?, current_step = ?, steps_json = ?, updated_at = datetime('now')
+         WHERE id = ? AND tenant_id = ?`,
+      )
+        .bind(wf.status, currentStep, stepsJson, wf.workflowId, wf.tenantId)
+        .run();
+    } catch {
+      log("warn", "Failed to sync workflow to D1", { workflowId: wf.workflowId });
+    }
   }
 
   // ---------------------------------------------------------------------------

@@ -1,14 +1,14 @@
 // =============================================================================
-// Kynes MAP — KynesInternalAgentDO
+// Concierge AI — ConciergeInternalAgentDO
 // =============================================================================
-// Durable Object for Kynes-internal agents (LangoPay direct, Ops, CEO Agent).
+// Durable Object for internal agents (LangoPay direct, Ops, CEO Agent).
 // Placeholder for V1 — routes to simple AI responder.
 // =============================================================================
 
 import type { Env, InboundMessage } from "../shared/types";
 import { log, jsonResponse, errorResponse } from "../shared/utils";
 
-export class KynesInternalAgentDO implements DurableObject {
+export class ConciergeInternalAgentDO implements DurableObject {
   constructor(
     private state: DurableObjectState,
     private env: Env,
@@ -27,7 +27,7 @@ export class KynesInternalAgentDO implements DurableObject {
   private async handleMessage(request: Request): Promise<Response> {
     const { message } = (await request.json()) as { message: InboundMessage };
 
-    log("info", "Kynes internal agent received message", {
+    log("info", "Concierge internal agent received message", {
       correlationId: message.correlationId,
       senderId: message.senderId,
     });
@@ -40,7 +40,7 @@ export class KynesInternalAgentDO implements DurableObject {
       ok: true,
       reply: {
         to: message.senderId,
-        body: "Thanks for your message. A Kynes team member will follow up shortly.",
+        body: "Thanks for your message. Our team will follow up shortly.",
       },
     });
   }

@@ -1,5 +1,5 @@
 -- =============================================================================
--- Kynes MAP — Initial D1 Schema
+-- Concierge AI — Initial D1 Schema
 -- =============================================================================
 -- Platform database: domain registry, tenant config, subscribers, sessions,
 -- channel surfaces, sub-agent registry, audit log.
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS sub_agent_registry (
   tools           TEXT NOT NULL DEFAULT '[]',
   langopay_calls  TEXT NOT NULL DEFAULT '[]',
   access_roles    TEXT NOT NULL DEFAULT '["subscriber","admin","operator"]',
-  source          TEXT NOT NULL DEFAULT 'kynes' CHECK (source IN ('kynes', 'marketplace', 'custom')),
+  source          TEXT NOT NULL DEFAULT 'concierge' CHECK (source IN ('concierge', 'marketplace', 'custom')),
   author_id       TEXT,
   schema_version  TEXT NOT NULL DEFAULT '1.0',
   created_at      TEXT NOT NULL DEFAULT (datetime('now'))
@@ -83,8 +83,8 @@ CREATE TABLE IF NOT EXISTS tenant_channels (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_tenant_channels_identifier ON tenant_channels(channel_type, channel_identifier);
 CREATE INDEX IF NOT EXISTS idx_tenant_channels_tenant ON tenant_channels(tenant_id);
 
--- Kynes Internal Channel Surfaces
-CREATE TABLE IF NOT EXISTS kynes_internal_channels (
+-- Concierge Internal Channel Surfaces
+CREATE TABLE IF NOT EXISTS internal_channels (
   id                  TEXT PRIMARY KEY,
   channel_type        TEXT NOT NULL CHECK (channel_type IN ('whatsapp', 'telegram', 'ussd', 'web')),
   channel_identifier  TEXT NOT NULL,
@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS kynes_internal_channels (
   created_at          TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_kynes_channels_identifier ON kynes_internal_channels(channel_type, channel_identifier);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_internal_channels_identifier ON internal_channels(channel_type, channel_identifier);
 
 -- Subscribers
 CREATE TABLE IF NOT EXISTS subscribers (

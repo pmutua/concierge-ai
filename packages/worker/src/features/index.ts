@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Features (Barrel Export)
+// Concierge AI — Features (Barrel Export)
 // =============================================================================
 
 export { trackPaymentStatus } from "./mpesa-tracker";
@@ -42,29 +42,6 @@ export type { LeadRecord, LeadScoreResult, LeadStage, LeadSignals } from "./lead
 
 export { runScheduledReminders } from "./reminder-engine";
 export type { ReminderResult } from "./reminder-engine";
-
-export {
-  createProperty, getProperty, updateProperty, deleteProperty,
-  searchProperties, matchProperties,
-  formatPropertiesForChannel, formatPropertyDetail,
-} from "./property-manager";
-export type { Property, CreatePropertyRequest, PropertySearchQuery, PropertyType, ListingType } from "./property-manager";
-
-export {
-  scheduleViewing, getAvailableSlots, confirmViewing, cancelViewing,
-  completeViewing, getViewing, getUpcomingViewings, getViewings,
-  getViewingsForTomorrow, formatViewingConfirmation, formatAvailableSlots,
-} from "./viewing-scheduler";
-export type { PropertyViewing, ScheduleViewingRequest, TimeSlot, ViewingStatus } from "./viewing-scheduler";
-
-export {
-  listUnits, getUnit, getUnitByNumber, getVacantUnits, createUnit, updateUnit,
-  getUnitBalance, getBalanceBySubscriber, recordRentPayment, getPaymentHistory,
-  getUnitsNeedingRentReminder, getExpiringLeases,
-  createMaintenanceTicket, getMaintenanceTicket, updateTicketStatus, getMaintenanceTickets,
-  formatBalanceForChannel, formatMaintenanceTicketForChannel, formatVacantUnitsForChannel,
-} from "./unit-manager";
-export type { TenantUnit, RentPayment, MaintenanceTicket, UnitBalance, UnitStatus, TicketStatus, TicketCategory, TicketPriority } from "./unit-manager";
 
 export {
   listConnectors, getConnector, createConnector, updateConnector, deleteConnector,

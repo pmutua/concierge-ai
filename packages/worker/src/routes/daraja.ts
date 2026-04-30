@@ -124,6 +124,43 @@ daraja.post("/callback", async (c) => {
     )
     .run();
 
+  // Write audit_log so event-bridge/SSE picks up the payment event
+  await c.env.PLATFORM_DB.prepare(
+    `INSERT INTO audit_log (id, tenant_id, actor_type, actor_id, action, resource_type, resource_id, metadata)
+     VALUES (?, ?, 'system', 'daraja', ?, 'payment', ?, ?)`,
+  )
+    .bind(
+      generateEntityId("aud"),
+      transaction.tenant_id,
+      status === "completed" ? "payment_completed" : "payment_failed",
+      transaction.intent_id,
+      JSON.stringify({ transactionId: transaction.id, checkoutRequestId }),
+    )
+    .run();
+
+  // Resume linked workflow if payment was for a workflow step
+  if (status === "completed") {
+    const workflow = await c.env.PLATFORM_DB.prepare(
+      "SELECT id, tenant_id FROM active_workflows WHERE payment_intent_id = ? AND tenant_id = ? LIMIT 1",
+    )
+      .bind(transaction.intent_id, transaction.tenant_id)
+      .first<{ id: string; tenant_id: string }>();
+
+    if (workflow) {
+      const doId = c.env.WORKFLOW_SUB_AGENT.idFromName(`${workflow.tenant_id}:${workflow.id}`);
+      const stub = c.env.WORKFLOW_SUB_AGENT.get(doId);
+      await stub.fetch(new Request("https://do/execute", {
+        method: "POST",
+        body: JSON.stringify({
+          workflowId: workflow.id,
+          instruction: "Payment confirmed. Continue the booking workflow.",
+          subscriberProfile: { phone: "system" },
+          context: { tenantId: workflow.tenant_id, paymentStatus: "completed" },
+        }),
+      }));
+    }
+  }
+
   return c.json({ ok: true });
 });
 

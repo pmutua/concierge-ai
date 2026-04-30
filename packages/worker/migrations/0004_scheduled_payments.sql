@@ -1,5 +1,5 @@
 -- =============================================================================
--- Kynes MAP — Scheduled Payments Schema (D1)
+-- Concierge AI MAP — Scheduled Payments Schema (D1)
 -- =============================================================================
 -- Adds scheduler state for one-time and recurring payment execution.
 -- =============================================================================

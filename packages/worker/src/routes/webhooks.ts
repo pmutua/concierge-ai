@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Webhook Routes
+// Concierge AI — Webhook Routes
 // =============================================================================
 
 import { Hono } from "hono";
@@ -103,6 +103,15 @@ webhooks.post("/paystack", async (c) => {
   if (eventName === "subscription.disable") nextStatus = "cancelled";
   if (eventName === "invoice.payment_failed") nextStatus = "failed";
   if (eventName === "charge.success") nextStatus = "active";
+
+  // Handle billing plan upgrades via charge.success
+  if (eventName === "charge.success") {
+    const metadata = data.metadata as Record<string, unknown> | undefined;
+    if (metadata?.type === "billing" && metadata?.tenantId && metadata?.plan) {
+      await c.env.PLATFORM_DB.prepare("UPDATE tenants SET plan = ? WHERE id = ?")
+        .bind(String(metadata.plan), String(metadata.tenantId)).run();
+    }
+  }
 
   if (subscription && nextStatus) {
     await c.env.PLATFORM_DB.prepare(

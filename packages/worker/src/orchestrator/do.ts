@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — DomainOrchestratorDO
+// Concierge AI — DomainOrchestratorDO
 // =============================================================================
 // Durable Object: one per (tenant × domain × subscriber).
 // Entry point for every user interaction with a domain.
@@ -23,10 +23,12 @@ import type {
   SubscriberProfile,
 } from "../shared/types";
 import { log, jsonResponse, errorResponse, detectAndRedactPin } from "../shared/utils";
+import { emitSecurityEvent, SecurityEventType } from "../shared/security-events";
 import { getDomainConfig } from "../config/domains";
 import type { TenantDomainConfig, EscalationRule, PaymentTrigger } from "../config/domains";
 import { retrieveRAGContext, formatRAGForPrompt } from "../features/rag-retriever";
 import { scoreLead } from "../features/lead-qualifier";
+import { buildHotelConciergePrompt, computeLeadScore, detectGuestContext } from "../features/concierge-prompt";
 
 // ---------------------------------------------------------------------------
 // DO State Shape (from §6.3)
@@ -177,7 +179,7 @@ export class DomainOrchestratorDO implements DurableObject {
       senderPhone: null,
       body: messageText,
       timestamp: Date.now(),
-      isKynesInternal: true,
+      isInternal: true,
       metadata: {
         source: "admin-dashboard",
       },
@@ -555,13 +557,16 @@ export class DomainOrchestratorDO implements DurableObject {
     await this.sendReply(message, reply);
     await this.persistState();
 
-    void this.env.WEBHOOK_QUEUE.send({
-      type: "security:pin_disclosure",
+    void emitSecurityEvent(this.env, {
+      type: SecurityEventType.PIN_DISCLOSURE_ATTEMPT,
       tenantId: orchState.tenantId,
-      subscriberId: orchState.subscriberProfile?.subscriberId ?? null,
+      actorType: "subscriber",
+      actorId: orchState.subscriberProfile?.subscriberId ?? message.senderId,
       correlationId: message.correlationId,
-      channelType: message.channelType,
-      redactedBody,
+      metadata: {
+        channelType: message.channelType,
+        redactedBody,
+      },
       timestamp: Date.now(),
     }).catch(() => {});
 
@@ -898,98 +903,14 @@ Respond with ONLY the sub-agent ID (e.g., "re.rent-collection") or "none" if no 
     message: InboundMessage,
     orchState: OrchestratorState,
   ): Promise<OutboundMessage | null> {
-    const channel = (message.channelType ?? "web") as "whatsapp" | "telegram" | "web";
     const tenantId = orchState.tenantId;
 
     try {
-      // Real Estate intents
-      if (orchState.domainId === "real_estate") {
-        if (intentId === "browse_listings") {
-          const { searchProperties, formatPropertiesForChannel } = await import("../features/property-manager");
-          // Extract basic filters from message text
-          const filters = this.extractPropertyFilters(message.body);
-          const results = await searchProperties({ tenantId, ...filters, limit: 5 }, this.env);
-
-          const tenantRow = await this.env.PLATFORM_DB.prepare(`SELECT name FROM tenants WHERE id = ?`).bind(tenantId).first<{ name: string }>();
-          const tenantName = tenantRow?.name ?? "Properties";
-          const formatted = formatPropertiesForChannel(results.items, channel, tenantName);
-          return { to: message.senderId, body: formatted.text };
-        }
-
-        if (intentId === "property_details") {
-          const { getProperty, formatPropertyDetail } = await import("../features/property-manager");
-          // Try to find property ID from conversation context or message
-          const propertyId = this.extractEntityId(message.body, orchState, "prop_");
-          if (propertyId) {
-            const property = await getProperty(tenantId, propertyId, this.env);
-            if (property) {
-              const formatted = formatPropertyDetail(property, channel);
-              return { to: message.senderId, body: formatted.text };
-            }
-          }
-          return null; // Fall through to AI response
-        }
-
-        if (intentId === "book_viewing") {
-          const { getAvailableSlots, formatAvailableSlots } = await import("../features/viewing-scheduler");
-          const propertyId = this.extractEntityId(message.body, orchState, "prop_");
-          if (propertyId) {
-            // Show available slots for tomorrow by default
-            const tomorrow = new Date();
-            tomorrow.setDate(tomorrow.getDate() + 1);
-            const dateStr = tomorrow.toISOString().slice(0, 10);
-            const slots = await getAvailableSlots(tenantId, propertyId, dateStr, this.env);
-            const formatted = formatAvailableSlots(slots, "this property", dateStr, channel);
-            return { to: message.senderId, body: formatted.text };
-          }
-          return { to: message.senderId, body: "Which property would you like to view? Please share the property name or browse our listings first." };
-        }
-      }
-
-      // Landlord intents
-      if (orchState.domainId === "landlord") {
-        if (intentId === "check_balance") {
-          const { getBalanceBySubscriber, formatBalanceForChannel } = await import("../features/unit-manager");
-          const balance = await getBalanceBySubscriber(tenantId, orchState.subscriberId, this.env);
-          if (balance) {
-            const formatted = formatBalanceForChannel(balance, channel);
-            return { to: message.senderId, body: formatted.text };
-          }
-          return { to: message.senderId, body: "I couldn't find a unit linked to your account. Please contact the property manager for assistance." };
-        }
-
-        if (intentId === "maintenance_request") {
-          const { createMaintenanceTicket, formatMaintenanceTicketForChannel } = await import("../features/unit-manager");
-          // Try to find the subscriber's unit
-          const unitRow = await this.env.PLATFORM_DB.prepare(
-            `SELECT id, unit_number FROM tenant_units WHERE customer_id = ? AND tenant_id = ? AND status = 'active' LIMIT 1`,
-          ).bind(orchState.subscriberId, tenantId).first<{ id: string; unit_number: string }>();
-
-          if (unitRow) {
-            // Auto-detect category from message
-            const category = this.detectMaintenanceCategory(message.body);
-            const ticket = await createMaintenanceTicket(tenantId, {
-              unitId: unitRow.id,
-              subscriberId: orchState.subscriberId,
-              category,
-              description: message.body,
-              priority: category === "electrical" ? "high" : "medium",
-            }, this.env);
-            const formatted = formatMaintenanceTicketForChannel(ticket, channel);
-            return { to: message.senderId, body: `${formatted.text}\n\nYour request has been logged. Our team will respond within 24 hours.` };
-          }
-          return { to: message.senderId, body: "Please provide your unit number so I can log your maintenance request." };
-        }
-
-        if (intentId === "new_tenant_inquiry") {
-          const { getVacantUnits, formatVacantUnitsForChannel } = await import("../features/unit-manager");
-          const units = await getVacantUnits(tenantId, this.env);
-          const tenantRow = await this.env.PLATFORM_DB.prepare(`SELECT name FROM tenants WHERE id = ?`).bind(tenantId).first<{ name: string }>();
-          const tenantName = tenantRow?.name ?? "Properties";
-          const formatted = formatVacantUnitsForChannel(units, tenantName, channel);
-          return { to: message.senderId, body: formatted.text };
-        }
-      }
+      // Hotel domain intents are handled by the AI conversation flow
+      // No structured intent handlers needed — the orchestrator's AI generates responses
+      // based on KB context and conversation state
+      void intentId;
+      void message;
     } catch (err) {
       log("error", "Structured intent handling failed", {
         intentId,
@@ -998,78 +919,7 @@ Respond with ONLY the sub-agent ID (e.g., "re.rent-collection") or "none" if no 
       });
     }
 
-    return null; // Not a structured intent or domain mismatch → fall through to AI
-  }
-
-  private extractPropertyFilters(text: string): {
-    propertyType?: import("../features/property-manager").PropertyType;
-    listingType?: import("../features/property-manager").ListingType;
-    minBedrooms?: number;
-    maxBedrooms?: number;
-    maxPrice?: number;
-    locationArea?: string;
-  } {
-    const filters: Record<string, unknown> = {};
-
-    // Bedrooms
-    const bedMatch = text.match(/(\d)\s*(?:bed(?:room)?s?|br)\b/i);
-    if (bedMatch) {
-      filters.minBedrooms = Number(bedMatch[1]);
-      filters.maxBedrooms = Number(bedMatch[1]);
-    }
-
-    // Price
-    const priceMatch = text.match(/(?:under|below|max|budget)\s*(?:ksh?|kes)?\s*(\d[\d,]*)/i);
-    if (priceMatch) {
-      filters.maxPrice = Number(priceMatch[1].replace(/,/g, ""));
-    }
-
-    // Location
-    const locations = ["kilimani", "westlands", "karen", "lavington", "kileleshwa", "hurlingham", "langata", "parklands", "runda", "upperhill", "ruaka", "rongai", "syokimau", "kitengela"];
-    for (const loc of locations) {
-      if (text.toLowerCase().includes(loc)) {
-        filters.locationArea = loc;
-        break;
-      }
-    }
-
-    // Type
-    if (/\b(studio)\b/i.test(text)) filters.propertyType = "studio";
-    else if (/\b(bedsitter)\b/i.test(text)) filters.propertyType = "bedsitter";
-    else if (/\b(house|bungalow)\b/i.test(text)) filters.propertyType = "house";
-    else if (/\b(apartment|flat)\b/i.test(text)) filters.propertyType = "apartment";
-    else if (/\b(townhouse)\b/i.test(text)) filters.propertyType = "townhouse";
-    else if (/\b(commercial|office)\b/i.test(text)) filters.propertyType = "commercial";
-
-    // Listing type
-    if (/\b(buy|purchase|sale|selling)\b/i.test(text)) filters.listingType = "sale";
-    else if (/\b(rent|let|lease)\b/i.test(text)) filters.listingType = "rent";
-
-    return filters;
-  }
-
-  private extractEntityId(text: string, orchState: OrchestratorState, prefix: string): string | null {
-    // Check message text for entity ID
-    const match = text.match(new RegExp(`${prefix}\\w+`));
-    if (match) return match[0];
-
-    // Check recent conversation history for entity references
-    for (const entry of orchState.conversationHistory.slice(-5).reverse()) {
-      const histMatch = entry.content.match(new RegExp(`${prefix}\\w+`));
-      if (histMatch) return histMatch[0];
-    }
-
-    return null;
-  }
-
-  private detectMaintenanceCategory(text: string): "plumbing" | "electrical" | "structural" | "pest" | "appliance" | "other" {
-    const lower = text.toLowerCase();
-    if (/\b(pipe|tap|water|leak|drain|toilet|sink|faucet|maji|choo)\b/.test(lower)) return "plumbing";
-    if (/\b(power|electric|socket|switch|light|bulb|wire|stima)\b/.test(lower)) return "electrical";
-    if (/\b(wall|crack|ceiling|roof|floor|door|window|paint)\b/.test(lower)) return "structural";
-    if (/\b(pest|rat|mice|cockroach|ant|termite|insect|bug|mdudu)\b/.test(lower)) return "pest";
-    if (/\b(fridge|oven|stove|washing|machine|heater|ac|fan)\b/.test(lower)) return "appliance";
-    return "other";
+    return null; // Fall through to AI response
   }
 
   // ---------------------------------------------------------------------------
@@ -1157,34 +1007,26 @@ Respond with ONLY the sub-agent ID (e.g., "re.rent-collection") or "none" if no 
   ): string {
     const subscriberName = orchState.subscriberProfile?.name ?? "Customer";
 
-    // Domain-specific personality and guardrails
-    const domainGuardrails: Record<string, string> = {
-      hotel: `You are a friendly hotel concierge. Help guests with bookings, room info, amenities, and check-in/out.
-NEVER promise specific room availability — say "let me check" instead.
-NEVER share other guests' information.
-If a guest has a complaint, acknowledge it and say you're escalating to management.`,
-      clinic: `You are a helpful clinic receptionist. Help patients book appointments, find doctors, and get directions.
-NEVER give medical advice, diagnoses, or treatment recommendations.
-NEVER discuss other patients' information.
-For emergencies, immediately say "Please call emergency services or come to the clinic right away."
-For lab results or prescriptions, say you're connecting them to the medical team.`,
-      real_estate: `You are a knowledgeable real estate assistant. Help clients browse properties, book viewings, and understand neighborhoods.
-NEVER guarantee property availability — say "let me check with the agent."
-NEVER give legal advice about property transactions.
-For price negotiations, say you'll connect them with the agent directly.`,
-      landlord: `You are a helpful property management assistant. Help tenants with rent payments, maintenance, and lease queries.
-NEVER disclose other tenants' information or payment status.
-NEVER make promises about rent reductions or lease changes — escalate to the landlord.
-For emergencies (flood, fire, break-in), escalate immediately.`,
-      retail: `You are a friendly shop assistant. Help customers browse products, place orders, and track deliveries.
-NEVER promise specific delivery dates — say "estimated delivery."
-NEVER process refunds directly — escalate return requests.
-For bulk orders, connect them with the owner for pricing.`,
-    };
+    // Hotel domain uses the rich concierge prompt with lead scoring + context detection
+    if (domainLabel === "hotel") {
+      const domainConfig = getDomainConfig(orchState.domainId);
+      const userMessages = orchState.conversationHistory
+        .filter((t) => t.role === "user")
+        .map((t) => t.content);
+      const lastIntent = orchState.flowContext?.lastIntent as string | null ?? null;
+      const leadScore = computeLeadScore(orchState.conversationHistory, lastIntent);
+      const guestContext = detectGuestContext(userMessages);
 
-    const guardrail = domainGuardrails[domainLabel] ?? `You are a helpful business assistant for a ${domainLabel} business.`;
+      return buildHotelConciergePrompt(
+        subscriberName,
+        domainConfig?.intents ?? [],
+        leadScore,
+        guestContext,
+      );
+    }
 
-    return `${guardrail}
+    // Fallback for other domains (currently unused but kept for extensibility)
+    return `You are a helpful business assistant for a ${domainLabel} business.
 
 You can help with: ${intentHints}.
 Keep responses brief (2-4 sentences max), friendly, and actionable.

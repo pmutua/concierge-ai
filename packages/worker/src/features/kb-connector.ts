@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — KB Connector Manager
+// Concierge AI — KB Connector Manager
 // =============================================================================
 // Pluggable third-party connector system for the Knowledge Base.
 // Providers: google_docs, google_drive, notion, dropbox, http, custom.

@@ -2,7 +2,7 @@
 export function generateCorrelationId(): string {
   const ts = Date.now();
   const rand = crypto.randomUUID().slice(0, 8);
-  return `kynes_${ts}_${rand}`;
+  return `cai_${ts}_${rand}`;
 }
 
 /** Generate a typed entity ID with prefix. */

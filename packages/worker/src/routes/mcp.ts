@@ -481,7 +481,7 @@ mcp.post("/", mcpBearerAuth, paymentRateLimit, async (c) => {
     const email = String(args.email ?? "");
     const amount = Number(args.amount ?? 0);
     const interval = String(args.interval ?? "monthly").toLowerCase() as "daily" | "weekly" | "monthly" | "annually";
-    const name = String(args.name ?? "Kynes Plan");
+    const name = String(args.name ?? "Concierge Plan");
     const currency = String(args.currency ?? "KES");
 
     if (!tenantId || !subscriberId || !email || !Number.isFinite(amount) || amount <= 0) {

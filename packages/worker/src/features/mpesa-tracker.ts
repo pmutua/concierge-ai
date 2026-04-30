@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — M-Pesa Payment Status Tracker
+// Concierge AI — M-Pesa Payment Status Tracker
 // =============================================================================
 // Tracks M-Pesa payment status with automatic polling and retries.
 // Uses DarajaClient.stkQuery() for STK Push results, and

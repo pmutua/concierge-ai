@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Security Event Taxonomy
+// Concierge AI — Security Event Taxonomy
 // =============================================================================
 // Canonical security event types from §19 of technical design.
 // All security-relevant events are emitted through this module for
@@ -16,12 +16,23 @@ import { log } from "./utils/logging";
 
 export const SecurityEventType = {
   PIN_DISCLOSURE_ATTEMPT: "PIN_DISCLOSURE_ATTEMPT",
+  HIGH_FREQUENCY_PIN_ATTEMPT: "HIGH_FREQUENCY_PIN_ATTEMPT",
   PAYMENT_POLICY_DENIED: "PAYMENT_POLICY_DENIED",
   PAYMENT_RISK_ESCALATED: "PAYMENT_RISK_ESCALATED",
   PAYMENT_CALLBACK_DELAY: "PAYMENT_CALLBACK_DELAY",
+  FRAUD_BLOCK_TRIGGERED: "FRAUD_BLOCK_TRIGGERED",
   A2A_AUTH_FAILURE: "A2A_AUTH_FAILURE",
   MCP_SCOPE_DENIED: "MCP_SCOPE_DENIED",
   TENANT_AUTHZ_DENIED: "TENANT_AUTHZ_DENIED",
+  // Admin action audit events
+  ADMIN_PERMISSION_DENIED: "ADMIN_PERMISSION_DENIED",
+  TEAM_MEMBER_INVITED: "TEAM_MEMBER_INVITED",
+  TEAM_MEMBER_SUSPENDED: "TEAM_MEMBER_SUSPENDED",
+  TEAM_ROLE_CHANGED: "TEAM_ROLE_CHANGED",
+  BILLING_PLAN_CHANGED: "BILLING_PLAN_CHANGED",
+  CHANNEL_CONFIGURED: "CHANNEL_CONFIGURED",
+  PAYMENT_RETRIED: "PAYMENT_RETRIED",
+  TENANT_SETTINGS_CHANGED: "TENANT_SETTINGS_CHANGED",
 } as const;
 
 export type SecurityEventTypeValue =
@@ -33,7 +44,7 @@ export type SecurityEventTypeValue =
 
 export interface SecurityEvent {
   type: SecurityEventTypeValue;
-  tenantId: string | null;
+  tenantId: string | null | undefined;
   actorType: "system" | "admin" | "subscriber" | "agent";
   actorId: string;
   correlationId?: string;

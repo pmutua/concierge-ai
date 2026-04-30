@@ -1,5 +1,5 @@
 -- =============================================================================
--- Kynes — Domain Workflow Refactor Migration
+-- Concierge AI — Domain Workflow Refactor Migration
 -- =============================================================================
 -- Adds: customers, conversations, messages, kb_documents, faq_entries,
 --       tenant_units (landlord), orders + order_items (retail)

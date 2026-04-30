@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — SACCO & Chama Contribution Tracker
+// Concierge AI — SACCO & Chama Contribution Tracker
 // =============================================================================
 // Tracks group savings (SACCOs, chamas, investment circles) for Kenyan SMEs.
 //

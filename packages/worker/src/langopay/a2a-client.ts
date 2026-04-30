@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — LangoPay A2A Client
+// Concierge AI — LangoPay A2A Client
 // =============================================================================
 // Implements the A2A protocol client for delegating payment operations
 // from domain sub-agents to LangoPay.
@@ -22,7 +22,7 @@ import { PaymentOrchestrator } from "./payment-orchestrator";
 export const LANGOPAY_AGENT_CARD: A2AAgentCard = {
   name: "LangoPay",
   description: "Payment Intelligence Agent — M-Pesa STK Push, B2C, balance inquiries",
-  url: "https://langopay.kynes.ai/.well-known/agent.json",
+  url: "https://langopay.concierge.ai/.well-known/agent.json",
   version: "1.0.0",
   capabilities: {
     streaming: false,

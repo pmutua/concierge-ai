@@ -1,4 +1,4 @@
-# Kynes MAP Worker — Local Development Secrets
+# Concierge AI Worker — Local Development Secrets
 # Copy this to .dev.vars and fill in real values.
 # Wrangler reads this file automatically during `wrangler dev`.
 # NEVER commit this file — it is gitignored.
@@ -8,7 +8,7 @@ WHATSAPP_VERIFY_TOKEN=
 WHATSAPP_API_TOKEN=
 CF_ACCESS_TEAM_DOMAIN=
 CF_ACCESS_AUD=
-KYNES_INTERNAL_SECRET=
+CONCIERGE_INTERNAL_SECRET=
 LANGOPAY_A2A_SECRET=
 
 # --- Daraja / M-Pesa (Sandbox) ---

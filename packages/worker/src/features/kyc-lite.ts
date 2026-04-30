@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — KYC Lite Validation
+// Concierge AI — KYC Lite Validation
 // =============================================================================
 // Kenya-specific KYC validation for customer onboarding.
 // Validates national ID format, phone number, and name consistency.

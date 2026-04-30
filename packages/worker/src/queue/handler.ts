@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Queue Consumer
+// Concierge AI — Queue Consumer
 // =============================================================================
 // Processes webhook events + analytics from Cloudflare Queues.
 // Extracted from index.ts for independent scaling.
@@ -68,6 +68,37 @@ export async function handleQueueBatch(
           attempt,
           firstScheduledAt,
         );
+        msg.ack();
+        continue;
+      }
+
+      // STK Push Request: workflow-initiated payment execution
+      if (eventType === "stk_push_request") {
+        const orchestrator = new PaymentOrchestrator(env);
+        const result = await orchestrator.initiateStkPush({
+          tenantId: String(event.tenantId ?? ""),
+          subscriberId: String(event.subscriberId ?? ""),
+          domainId: String(event.domainId ?? ""),
+          phone: String(event.phone ?? ""),
+          amount: Number(event.amount ?? 0),
+          currency: String(event.currency ?? "KES"),
+          description: String(event.description ?? "Payment"),
+          workflowId: String(event.workflowId ?? ""),
+        });
+
+        // Write audit_log for payment initiation
+        await env.PLATFORM_DB.prepare(
+          `INSERT INTO audit_log (id, tenant_id, actor_type, actor_id, action, resource_type, resource_id, metadata)
+           VALUES (?, ?, 'system', 'queue-worker', 'payment_initiated', 'payment', ?, ?)`,
+        )
+          .bind(
+            generateEntityId("aud"),
+            event.tenantId as string,
+            result.intentId ?? null,
+            JSON.stringify({ ok: result.ok, workflowId: event.workflowId }),
+          )
+          .run();
+
         msg.ack();
         continue;
       }

@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Reminder Engine
+// Concierge AI — Reminder Engine
 // =============================================================================
 // Automated follow-up for overdue invoices, chama contributions, and
 // scheduled payment reminders. Designed to run from a Cloudflare cron trigger.
@@ -10,7 +10,7 @@ import { log, generateEntityId } from "../shared/utils";
 
 export interface ReminderResult {
   tenantId: string;
-  type: "overdue_invoice" | "chama_reminder" | "payment_reminder" | "rent_reminder" | "viewing_reminder" | "lease_expiration";
+  type: "overdue_invoice" | "chama_reminder" | "payment_reminder";
   recipientId: string;
   recipientPhone: string | null;
   message: string;
@@ -75,22 +75,6 @@ async function runTenantReminders(
   ]);
 
   results.push(...overdueResults, ...chamaResults, ...paymentResults);
-
-  // Domain-specific reminders (landlord & real_estate)
-  const tenantRow = await env.PLATFORM_DB.prepare(
-    `SELECT domain_id FROM tenants WHERE id = ?`,
-  ).bind(tenantId).first<{ domain_id: string }>();
-
-  if (tenantRow?.domain_id === "landlord") {
-    const rentResults = await checkRentReminders(tenantId, env);
-    const leaseResults = await checkLeaseExpirations(tenantId, env);
-    results.push(...rentResults, ...leaseResults);
-  }
-
-  if (tenantRow?.domain_id === "real_estate") {
-    const viewingResults = await checkViewingReminders(tenantId, env);
-    results.push(...viewingResults);
-  }
 
   return results;
 }
@@ -266,100 +250,6 @@ async function checkScheduledPaymentReminders(
       type: "payment_reminder",
       recipientId: payment.subscriber_id,
       recipientPhone: payment.phone,
-      message,
-      sent,
-    });
-  }
-
-  return results;
-}
-
-/**
- * Check units that need rent reminders today (landlord domain).
- */
-async function checkRentReminders(
-  tenantId: string,
-  env: Env,
-): Promise<ReminderResult[]> {
-  const results: ReminderResult[] = [];
-  const { getUnitsNeedingRentReminder } = await import("./unit-manager");
-  const units = await getUnitsNeedingRentReminder(env);
-
-  // Filter to this tenant only
-  for (const unit of units.filter((u) => u.tenantId === tenantId)) {
-    const message = `📢 Hi! This is a reminder that your rent of KES ${unit.monthlyRent.toLocaleString("en-KE")} for Unit ${unit.unitNumber} is due. Pay via M-Pesa Paybill, Account: ${unit.unitNumber}.`;
-
-    const sent = unit.customerPhone
-      ? await enqueueReminder(tenantId, unit.customerId!, message, env)
-      : false;
-
-    results.push({
-      tenantId,
-      type: "rent_reminder",
-      recipientId: unit.customerId!,
-      recipientPhone: unit.customerPhone,
-      message,
-      sent,
-    });
-  }
-
-  return results;
-}
-
-/**
- * Check viewings happening tomorrow and send reminders (real_estate domain).
- */
-async function checkViewingReminders(
-  tenantId: string,
-  env: Env,
-): Promise<ReminderResult[]> {
-  const results: ReminderResult[] = [];
-  const { getViewingsForTomorrow } = await import("./viewing-scheduler");
-  const viewings = await getViewingsForTomorrow(env);
-
-  for (const viewing of viewings.filter((v) => v.tenantId === tenantId)) {
-    const message = `📅 Reminder: You have a property viewing tomorrow at ${viewing.viewingTime}. Please arrive 5 minutes early and bring your National ID.`;
-
-    const sent = viewing.subscriberPhone
-      ? await enqueueReminder(tenantId, viewing.subscriberId, message, env)
-      : false;
-
-    results.push({
-      tenantId,
-      type: "viewing_reminder",
-      recipientId: viewing.subscriberId,
-      recipientPhone: viewing.subscriberPhone,
-      message,
-      sent,
-    });
-  }
-
-  return results;
-}
-
-/**
- * Check for leases expiring in the next 30 days (landlord domain).
- */
-async function checkLeaseExpirations(
-  tenantId: string,
-  env: Env,
-): Promise<ReminderResult[]> {
-  const results: ReminderResult[] = [];
-  const { getExpiringLeases } = await import("./unit-manager");
-  const leases = await getExpiringLeases(env, 30);
-
-  for (const unit of leases.filter((l) => l.tenantId === tenantId)) {
-    if (!unit.customerId || !unit.leaseEnd) continue;
-
-    const message = `⚠️ ${unit.tenantName}: Lease for Unit ${unit.unitNumber} expires on ${unit.leaseEnd}. Please contact management to discuss renewal.`;
-
-    const sent = await enqueueReminder(tenantId, unit.customerId, message, env);
-
-    results.push({
-      tenantId,
-      type: "lease_expiration",
-      recipientId: unit.customerId,
-      recipientPhone: null,
       message,
       sent,
     });

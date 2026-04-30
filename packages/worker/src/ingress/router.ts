@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Ingress Router
+// Concierge AI — Ingress Router
 // =============================================================================
 // The core routing logic that sits behind the Hono Worker entry point.
 // Resolves inbound channel webhooks to the correct DO (tenant or internal).
@@ -78,7 +78,7 @@ export async function handleInboundWebhook(
   // Step 5: Enrich message with resolved route
   message.tenantId = route.tenantId;
   message.domainId = route.domainId;
-  message.isKynesInternal = route.type === "kynes-internal";
+  message.isInternal = route.type === "internal";
 
   // Step 6: Dispatch to target DO
   try {
@@ -114,12 +114,12 @@ async function dispatchToDO(
   route: ResolvedRoute,
   env: Env,
 ): Promise<void> {
-  if (route.type === "kynes-internal") {
-    // Route to KynesInternalAgentDO
-    const doId = env.KYNES_INTERNAL_AGENT.idFromName(
-      `kynes-internal:${route.targetAgent}:${message.senderId}`,
+  if (route.type === "internal") {
+    // Route to ConciergeInternalAgentDO
+    const doId = env.CONCIERGE_INTERNAL_AGENT.idFromName(
+      `internal:${route.targetAgent}:${message.senderId}`,
     );
-    const stub = env.KYNES_INTERNAL_AGENT.get(doId);
+    const stub = env.CONCIERGE_INTERNAL_AGENT.get(doId);
     await stub.fetch(new Request("https://do-internal/message", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Auth Middleware
+// Concierge AI — Auth Middleware
 // =============================================================================
 // JWT verification for CF Access (admin routes) and subscriber session tokens.
 // Pattern from: OpenClaw gateway/auth.ts + moltworker auth/jwt.ts
@@ -128,7 +128,7 @@ export async function cfAccessAuth(c: Context<{ Bindings: Env }>, next: Next) {
   // Dev-mode bypass: skip CF Access JWT verification in development
   if (c.env.ENVIRONMENT === "development") {
     log("warn", "Dev-mode auth bypass active");
-    c.set("adminEmail" as never, "dev@kynes.local");
+    c.set("adminEmail" as never, "dev@concierge.local");
     c.set("adminSub" as never, "dev");
     return next();
   }
@@ -154,20 +154,20 @@ export async function cfAccessAuth(c: Context<{ Bindings: Env }>, next: Next) {
 }
 
 // ---------------------------------------------------------------------------
-// Middleware: Kynes Internal Secret Auth
+// Middleware: Concierge Internal Secret Auth
 // ---------------------------------------------------------------------------
 
-export async function kynesInternalAuth(
+export async function conciergeInternalAuth(
   c: Context<{ Bindings: Env }>,
   next: Next,
 ) {
-  const secret = c.req.header("X-Kynes-Internal-Secret");
+  const secret = c.req.header("X-Concierge-Internal-Secret");
   if (!secret) {
     return errorResponse("Missing internal secret", 401);
   }
 
   // Constant-time comparison
-  const expected = c.env.KYNES_INTERNAL_SECRET;
+  const expected = c.env.CONCIERGE_INTERNAL_SECRET;
   const encoder = new TextEncoder();
   const a = encoder.encode(secret);
   const b = encoder.encode(expected);

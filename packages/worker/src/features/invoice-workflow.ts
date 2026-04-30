@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Invoice-to-M-Pesa Approval Workflow
+// Concierge AI — Invoice-to-M-Pesa Approval Workflow
 // =============================================================================
 // Accepts a supplier invoice, extracts key fields, and generates a pre-filled
 // STK Push request that requires human approval before execution.

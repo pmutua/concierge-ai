@@ -5,7 +5,7 @@
 import type { InboundMessage, OutboundMessage } from "./channel";
 import type {
   TenantChannelConfig,
-  KynesInternalChannelConfig,
+  InternalChannelConfig,
   SubscriberProfile,
 } from "./tenant";
 
@@ -51,11 +51,11 @@ export interface SubAgentResponse {
 // ---------------------------------------------------------------------------
 
 export interface ResolvedRoute {
-  type: "tenant" | "kynes-internal";
+  type: "tenant" | "internal";
   tenantId: string | null;
   domainId: string | null;
   targetAgent: string | null;
-  channelConfig: TenantChannelConfig | KynesInternalChannelConfig;
+  channelConfig: TenantChannelConfig | InternalChannelConfig;
   sessionKey: string;
 }
 

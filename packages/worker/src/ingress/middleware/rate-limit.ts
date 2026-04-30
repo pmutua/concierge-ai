@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Per-Tenant Rate Limiting Middleware
+// Concierge AI — Per-Tenant Rate Limiting Middleware
 // =============================================================================
 // KV-backed sliding-window rate limiter.
 // Limits requests per tenant and per subscriber using Cloudflare KV counters.

@@ -1,5 +1,5 @@
 -- =============================================================================
--- Kynes MAP — Seed Test Tenants & Data (D1)
+-- Concierge AI MAP — Seed Test Tenants & Data (D1)
 -- =============================================================================
 -- Creates 5 test tenants (one per domain), test subscribers, and ensures
 -- all 5 domain IDs exist in domain_registry.
@@ -19,7 +19,7 @@ INSERT OR IGNORE INTO domain_registry (id, name, description, skill_packs, defau
 -- ---------------------------------------------------------------------------
 -- 2. Test Tenants — one per domain
 -- ---------------------------------------------------------------------------
--- Deep link format: t.me/kynesSME_bot?start={slug}
+-- Deep link format: t.me/conciergeSME_bot?start={slug}
 -- Slug is auto-derived from name: spaces → hyphens, lowercase
 -- ---------------------------------------------------------------------------
 

@@ -1,5 +1,5 @@
 -- =============================================================================
--- Kynes MAP — Security Hardening Migration (D1)
+-- Concierge AI MAP — Security Hardening Migration (D1)
 -- =============================================================================
 -- 1. Append-only triggers for audit tables (prevent UPDATE/DELETE)
 -- 2. Redacted segments quarantine table (30-day retention)
@@ -13,12 +13,12 @@
 -- NOTE: D1 migration runner cannot parse semicolons inside BEGIN...END blocks.
 -- These triggers must be applied via `wrangler d1 execute` after migrations:
 --
---   npx wrangler d1 execute kynes-platform --remote --command "CREATE TRIGGER IF NOT EXISTS trg_payment_events_no_update BEFORE UPDATE ON payment_events BEGIN SELECT RAISE(ABORT, 'payment_events is append-only: UPDATE not allowed'); END"
---   npx wrangler d1 execute kynes-platform --remote --command "CREATE TRIGGER IF NOT EXISTS trg_payment_events_no_delete BEFORE DELETE ON payment_events BEGIN SELECT RAISE(ABORT, 'payment_events is append-only: DELETE not allowed'); END"
---   npx wrangler d1 execute kynes-platform --remote --command "CREATE TRIGGER IF NOT EXISTS trg_fraud_flags_no_update BEFORE UPDATE ON fraud_flags BEGIN SELECT RAISE(ABORT, 'fraud_flags is append-only: UPDATE not allowed'); END"
---   npx wrangler d1 execute kynes-platform --remote --command "CREATE TRIGGER IF NOT EXISTS trg_fraud_flags_no_delete BEFORE DELETE ON fraud_flags BEGIN SELECT RAISE(ABORT, 'fraud_flags is append-only: DELETE not allowed'); END"
---   npx wrangler d1 execute kynes-platform --remote --command "CREATE TRIGGER IF NOT EXISTS trg_audit_log_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only: UPDATE not allowed'); END"
---   npx wrangler d1 execute kynes-platform --remote --command "CREATE TRIGGER IF NOT EXISTS trg_audit_log_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only: DELETE not allowed'); END"
+--   npx wrangler d1 execute concierge-platform --remote --command "CREATE TRIGGER IF NOT EXISTS trg_payment_events_no_update BEFORE UPDATE ON payment_events BEGIN SELECT RAISE(ABORT, 'payment_events is append-only: UPDATE not allowed'); END"
+--   npx wrangler d1 execute concierge-platform --remote --command "CREATE TRIGGER IF NOT EXISTS trg_payment_events_no_delete BEFORE DELETE ON payment_events BEGIN SELECT RAISE(ABORT, 'payment_events is append-only: DELETE not allowed'); END"
+--   npx wrangler d1 execute concierge-platform --remote --command "CREATE TRIGGER IF NOT EXISTS trg_fraud_flags_no_update BEFORE UPDATE ON fraud_flags BEGIN SELECT RAISE(ABORT, 'fraud_flags is append-only: UPDATE not allowed'); END"
+--   npx wrangler d1 execute concierge-platform --remote --command "CREATE TRIGGER IF NOT EXISTS trg_fraud_flags_no_delete BEFORE DELETE ON fraud_flags BEGIN SELECT RAISE(ABORT, 'fraud_flags is append-only: DELETE not allowed'); END"
+--   npx wrangler d1 execute concierge-platform --remote --command "CREATE TRIGGER IF NOT EXISTS trg_audit_log_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only: UPDATE not allowed'); END"
+--   npx wrangler d1 execute concierge-platform --remote --command "CREATE TRIGGER IF NOT EXISTS trg_audit_log_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only: DELETE not allowed'); END"
 
 -- ---------------------------------------------------------------------------
 -- 2. Redacted Segments Quarantine Table

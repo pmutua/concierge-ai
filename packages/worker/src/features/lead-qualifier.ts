@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Lead Qualifier
+// Concierge AI — Lead Qualifier
 // =============================================================================
 // Scores and qualifies leads from messaging channels. Captures BANT-like
 // signals (Budget, Authority, Need, Timeline) from conversation context.
@@ -157,7 +157,7 @@ export async function scoreLead(
       tenantId,
       `score:${score},stage:${stage}`,
       score / 100,
-      `Lead scored ${score}/100 → stage "${stage}". Signals: ${signals.map(s => s.signal).join(", ")}`,
+      `Lead scored ${score}/100 → stage "${stage}". Signals: ${signals.keyPhrases.join(", ")}`,
     )
     .run()
     .catch(() => {});

@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Churn Signal Detector
+// Concierge AI — Churn Signal Detector
 // =============================================================================
 // Monitors subscriber engagement across channels and detects churn risk signals.
 // Scores risk as LOW / MEDIUM / HIGH and logs to churn_events table.

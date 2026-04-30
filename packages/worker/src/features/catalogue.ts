@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Channel Catalogue Sync
+// Concierge AI — Channel Catalogue Sync
 // =============================================================================
 // Product catalogue management with channel-specific formatting for
 // WhatsApp (list messages) and Telegram (inline keyboard + photos).

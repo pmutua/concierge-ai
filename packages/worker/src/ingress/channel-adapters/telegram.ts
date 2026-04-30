@@ -1,7 +1,7 @@
 // =============================================================================
-// Kynes MAP — Telegram Channel Adapter (v3 — API 9.6 Optimizations)
+// Concierge AI — Telegram Channel Adapter (v3 — API 9.6 Optimizations)
 // =============================================================================
-// Platform-bot model: one @kynesSME_bot, multi-tenant routing.
+// Platform-bot model: one @conciergeSME_bot, multi-tenant routing.
 //
 // UX Features (v3):
 //   - Rich welcome with expandable how-it-works guide
@@ -19,7 +19,7 @@
 //   - /menu command for quick access to domain actions
 //
 // Subscriber journey:
-//   1. Opens t.me/kynesSME_bot?start={tenantSlug}
+//   1. Opens t.me/ConciergeSME_bot?start={tenantSlug}
 //   2. Bot receives /start {tenantSlug} → resolves tenant
 //   3. Session in SESSION_KV: tg:session:{chatId} → TelegramSession
 //   4. Subsequent messages → draft streaming → orchestrator → reply
@@ -277,46 +277,6 @@ const DOMAIN_META: Record<string, { emoji: string; label: string; quickActions: 
       { text: "📍 Amenities & Info", data: "qa:amenities_query" },
     ],
   },
-  clinic: {
-    emoji: "🏥",
-    label: "Clinic",
-    quickActions: [
-      { text: "📅 Book Appointment", data: "qa:book_appointment" },
-      { text: "💊 Services & Prices", data: "qa:get_services" },
-      { text: "👨‍⚕️ Doctor Availability", data: "qa:check_doctor_available" },
-      { text: "📍 Directions", data: "qa:get_directions" },
-    ],
-  },
-  real_estate: {
-    emoji: "🏡",
-    label: "Real Estate",
-    quickActions: [
-      { text: "🔍 Browse Properties", data: "qa:browse_listings" },
-      { text: "💰 Get Prices", data: "qa:get_price" },
-      { text: "👁 Book a Viewing", data: "qa:book_viewing" },
-      { text: "🏘 Neighborhood Info", data: "qa:neighborhood_query" },
-    ],
-  },
-  landlord: {
-    emoji: "🏠",
-    label: "Property Manager",
-    quickActions: [
-      { text: "💳 Pay Rent", data: "qa:pay_rent" },
-      { text: "📊 Check Balance", data: "qa:check_balance" },
-      { text: "🔧 Maintenance Request", data: "qa:maintenance_request" },
-      { text: "🧾 Request Receipt", data: "qa:request_receipt" },
-    ],
-  },
-  retail: {
-    emoji: "🛒",
-    label: "Retail",
-    quickActions: [
-      { text: "🛍 Browse Products", data: "qa:browse_products" },
-      { text: "💰 Check Prices", data: "qa:get_price" },
-      { text: "📦 Order Status", data: "qa:order_status" },
-      { text: "📞 Contact Support", data: "qa:contact_support" },
-    ],
-  },
 };
 
 function getDomainMeta(domainId: string) {
@@ -398,14 +358,6 @@ function categoryKeyboard(): ReturnType<typeof inlineKb> {
   return inlineKb([
     [
       { text: "🏨 Hotels", callback_data: "browse:hotel", style: "primary" },
-      { text: "🏥 Clinics", callback_data: "browse:clinic", style: "primary" },
-    ],
-    [
-      { text: "🏡 Real Estate", callback_data: "browse:real_estate", style: "primary" },
-      { text: "🏠 Landlords", callback_data: "browse:landlord", style: "primary" },
-    ],
-    [
-      { text: "🛒 Retail Shops", callback_data: "browse:retail", style: "primary" },
     ],
     [
       { text: "🔍 Search by Name", callback_data: "cmd:find_prompt" },
@@ -422,9 +374,9 @@ async function handleStart(
   if (!payload) {
     // --- First-time / no-context welcome ---
     const welcomeText =
-      `<b>Welcome to Kynes</b> 🌍\n\n` +
-      `Book hotels, see doctors, pay rent, shop — chat with local businesses and pay via M-Pesa, all right here.\n\n` +
-      `<b>What are you looking for?</b>`;
+      `<b>Welcome to Concierge</b> 🌍\n\n` +
+      `Book hotel rooms, check availability, and pay via M-Pesa — all right here.\n\n` +
+      `<b>How can I help you today?</b>`;
 
     await tgSend(env, chatId, welcomeText, {
       replyMarkup: categoryKeyboard(),
@@ -439,7 +391,7 @@ async function handleStart(
   if (!tenant) {
     await tgSend(env, chatId,
       `I couldn't find a business called "<b>${esc(payload)}</b>".\n\n` +
-      `It may not be on Kynes yet, or the link might be wrong.`,
+      `It may not be on Concierge yet, or the link might be wrong.`,
       {
         replyMarkup: inlineKb([
           [{ text: "🔍 Search Instead", callback_data: "cmd:find_prompt", style: "primary" }],
@@ -490,8 +442,8 @@ async function handleBrowse(chatId: number, domainId: string, env: Env): Promise
   if (!results.results || results.results.length === 0) {
     await tgSend(env, chatId,
       `${meta.emoji} <b>${meta.label}</b>\n\n` +
-      `No ${meta.label.toLowerCase()} businesses on Kynes yet.\n\n` +
-      `Own a ${meta.label.toLowerCase()} business? Register at Kynes to get listed!`,
+      `No ${meta.label.toLowerCase()} businesses on Concierge yet.\n\n` +
+      `Own a ${meta.label.toLowerCase()} business? Register at Concierge to get listed!`,
       {
         replyMarkup: inlineKb([
           [{ text: "🔍 Search by Name", callback_data: "cmd:find_prompt", style: "primary" }],
@@ -539,8 +491,8 @@ async function handleHelp(chatId: number, session: TelegramSession | null, env: 
     );
   } else {
     await tgSend(env, chatId,
-      `<b>How to use Kynes</b>\n\n` +
-      `Kynes lets you chat with real businesses — book hotels, see doctors, pay rent, order products — all through this bot.\n\n` +
+      `<b>How to use Concierge</b>\n\n` +
+      `Concierge lets you chat with real businesses — book hotels, see doctors, pay rent, order products — all through this bot.\n\n` +
       `<b>Get started:</b> Pick a category below to find businesses near you.\n\n` +
       `<blockquote expandable>` +
       `<b>Once connected to a business, you can:</b>\n\n` +
@@ -614,7 +566,7 @@ async function handleStatus(chatId: number, session: TelegramSession | null, env
         replyMarkup: inlineKb([
           [{ text: "📋 Quick Actions", callback_data: "cmd:menu", style: "primary" }],
           [
-            { text: "📋 Copy Link", copy_text: { text: `https://t.me/kynesSME_bot?start=${session.tenantId}` } },
+            { text: "📋 Copy Link", copy_text: { text: `https://t.me/ConciergeSME_bot?start=${session.tenantId}` } },
             { text: "🔄 Switch", callback_data: "cmd:switch", style: "danger" },
           ],
         ]),
@@ -628,7 +580,7 @@ async function handleFind(chatId: number, query: string | undefined, env: Env): 
     await tgSend(env, chatId,
       `<b>Search for a business</b>\n\n` +
       `Type the name or category below:\n\n` +
-      `<i>Examples: hotel nairobi, clinic, rent karen</i>`,
+      `<i>Examples: hotel nairobi, savanna hotel, hotel mombasa</i>`,
       {
         forceReply: { placeholder: "Business name or category..." },
       },
@@ -674,16 +626,15 @@ async function handleFind(chatId: number, query: string | undefined, env: Env): 
 
 async function handleHowToConnect(chatId: number, env: Env): Promise<void> {
   await tgSend(env, chatId,
-    `<b>What is Kynes?</b>\n\n` +
-    `Kynes is like WhatsApp for businesses — but smarter. ` +
+    `<b>What is Concierge?</b>\n\n` +
+    `Concierge is like WhatsApp for businesses — but smarter. ` +
     `You chat with an AI assistant that can answer questions, take bookings, and process M-Pesa payments for real local businesses.\n\n` +
     `<b>What can you do?</b>\n` +
     `🏨 Book a hotel room\n` +
-    `🏥 Schedule a doctor visit\n` +
-    `🏠 Pay your rent\n` +
-    `🛒 Order from a shop\n` +
-    `🏡 Browse property listings\n\n` +
-    `<b>Pick a category to start exploring:</b>`,
+    `💰 Pay deposits via M-Pesa\n` +
+    `📋 Check availability & prices\n` +
+    `🛎 Request amenities & services\n\n` +
+    `<b>Get started:</b>`,
     {
       replyMarkup: categoryKeyboard(),
     },
@@ -761,7 +712,7 @@ export const telegramAdapter: ChannelAdapter = {
           senderPhone: null,
           body: messageText,
           timestamp: Date.now(),
-          isKynesInternal: false,
+          isInternal: false,
           metadata: {
             telegramUserId: user.id,
             telegramUsername: user.username,
@@ -783,7 +734,7 @@ export const telegramAdapter: ChannelAdapter = {
           case "find_prompt":
             await tgSend(env, chatId,
               `🔍 <b>Search for a business</b>\n\nType the name or category below:`,
-              { forceReply: { placeholder: "e.g. hotel nairobi, clinic..." } },
+              { forceReply: { placeholder: "e.g. hotel nairobi, savanna hotel..." } },
             );
             return null;
           case "how_to_connect":
@@ -917,7 +868,7 @@ export const telegramAdapter: ChannelAdapter = {
       senderPhone: null,
       body: text,
       timestamp: msg.date * 1000,
-      isKynesInternal: false,
+      isInternal: false,
       metadata: {
         telegramUserId: user.id,
         telegramUsername: user.username,
@@ -1050,9 +1001,9 @@ export async function setupTelegramBot(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       description:
-        "Kynes connects you to businesses across East Africa. " +
-        "Chat with hotels, clinics, landlords and more — make bookings, " +
-        "ask questions, and pay via M-Pesa, all in one place.\n\n" +
+        "Concierge connects you to hotels across East Africa. " +
+        "Chat with an AI concierge — check availability, make bookings, " +
+        "and pay via M-Pesa, all in one place.\n\n" +
         "Tap Start to begin.",
     }),
   });
@@ -1065,7 +1016,7 @@ export async function setupTelegramBot(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       description:
-        "Kynes inakuunganisha na biashara kote Afrika Mashariki. " +
+        "Concierge inakuunganisha na biashara kote Afrika Mashariki. " +
         "Ongea na hoteli, kliniki, wenye nyumba na zaidi — weka nafasi, " +
         "uliza maswali, na lipa kupitia M-Pesa, yote mahali pamoja.\n\n" +
         "Bonyeza Start kuanza.",

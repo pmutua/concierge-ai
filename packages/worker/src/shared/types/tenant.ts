@@ -18,7 +18,7 @@ export interface TenantChannelConfig {
   webhookSecret: string;
 }
 
-export interface KynesInternalChannelConfig {
+export interface InternalChannelConfig {
   id: string;
   channelType: ChannelType;
   channelIdentifier: string;
@@ -47,7 +47,7 @@ export interface SubAgentRegistryEntry {
   tools: string[];
   langoPayCalls: string[];
   accessRoles: string[];
-  source: "kynes" | "marketplace" | "custom";
+  source: "platform" | "marketplace" | "custom";
 }
 
 // ---------------------------------------------------------------------------

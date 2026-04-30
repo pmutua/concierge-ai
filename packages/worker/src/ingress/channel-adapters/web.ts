@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Web Chat Channel Adapter
+// Concierge AI — Web Chat Channel Adapter
 // =============================================================================
 // Handles the embeddable web chat widget for landing pages.
 // Unlike Telegram/WhatsApp, web chat is HTTP request-response (not webhook).

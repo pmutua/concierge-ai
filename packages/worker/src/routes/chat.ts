@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Web Chat Route
+// Concierge AI — Web Chat Route
 // =============================================================================
 // Synchronous HTTP chat endpoint for embeddable landing page widget.
 //
@@ -94,7 +94,7 @@ chat.get("/:tenantSlug/info", async (c) => {
     return c.json({ error: "Business not found" }, 404);
   }
 
-  let assistantName = "Kynes Assistant";
+  let assistantName = "Concierge AI";
   let tone = "friendly";
   let greeting = `Hi! Welcome to ${tenant.tenantName}. How can I help you today?`;
   let language = "en";
@@ -242,7 +242,7 @@ chat.post("/:tenantSlug", async (c) => {
 
 chat.get("/privacy", (c) => {
   return c.json({
-    dataController: "Kynes Technologies Ltd",
+    dataController: "Concierge AI Technologies Ltd",
     jurisdiction: "Kenya",
     legislation: "Data Protection Act, 2019",
     regulator: "Office of the Data Protection Commissioner (ODPC)",
@@ -257,8 +257,93 @@ chat.get("/privacy", (c) => {
       "Right not to be subject to automated decision-making",
     ],
     aiDisclosure: "This service uses AI (Llama 3.1) for intent classification and response generation. Automated decisions include lead scoring, fraud detection, and churn analysis.",
-    contact: "privacy@kynes.co",
+    contact: "privacy@concierge-ai.co",
     policyVersion: "1.0.0",
+  });
+});
+
+// ---------------------------------------------------------------------------
+// POST /chat/:tenantSlug/pay — Initialize guest room payment via Paystack
+// ---------------------------------------------------------------------------
+chat.post("/:tenantSlug/pay", async (c) => {
+  const slug = c.req.param("tenantSlug");
+  const body = await c.req.json<{
+    sessionId: string;
+    amount: number;
+    email?: string;
+    description?: string;
+    bookingRef?: string;
+  }>();
+
+  if (!body.sessionId || !body.amount || body.amount < 100) {
+    return c.json({ error: "sessionId and amount (min 100 KES) required" }, 400);
+  }
+
+  const tenant = await resolveTenant(slug, c.env);
+  if (!tenant) return c.json({ error: "Business not found" }, 404);
+
+  // Verify session belongs to this tenant
+  const session = await getWebSession(body.sessionId, c.env);
+  if (!session || session.tenantId !== tenant.tenantId) {
+    return c.json({ error: "Invalid session" }, 401);
+  }
+
+  // Get tenant Paystack config from settings
+  let paystackKey: string | undefined;
+  if (tenant.config) {
+    try {
+      const config = JSON.parse(tenant.config) as Record<string, unknown>;
+      if (config.paystackEnabled && config.paystackSecretKey) {
+        paystackKey = String(config.paystackSecretKey);
+      }
+    } catch { /* ignore */ }
+  }
+
+  if (!paystackKey) {
+    return c.json({ error: "Card payments not configured for this business" }, 400);
+  }
+
+  const reference = `guest_${tenant.tenantId.slice(0, 8)}_${Date.now()}`;
+  const email = body.email ?? `${session.subscriberId}@guest.concierge-ai.co`;
+  const amountInKobo = body.amount * 100; // KES to smallest unit
+
+  const baseUrl = c.env.PAYSTACK_BASE_URL ?? "https://api.paystack.co";
+  const resp = await fetch(`${baseUrl}/transaction/initialize`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${paystackKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      email,
+      amount: amountInKobo,
+      reference,
+      currency: "KES",
+      metadata: {
+        tenantId: tenant.tenantId,
+        subscriberId: session.subscriberId,
+        sessionId: session.sessionId,
+        bookingRef: body.bookingRef,
+        type: "guest_room_payment",
+      },
+      callback_url: `${c.env.DASHBOARD_URL ?? "https://concierge-ai.pmutua.workers.dev"}/chat/${slug}?payment=success&ref=${reference}`,
+    }),
+  });
+
+  const data = await resp.json() as {
+    status: boolean;
+    data?: { access_code: string; authorization_url: string; reference: string };
+  };
+
+  if (!data.status || !data.data) {
+    return c.json({ error: "Payment initialization failed" }, 502);
+  }
+
+  return c.json({
+    ok: true,
+    accessCode: data.data.access_code,
+    reference: data.data.reference,
+    authorizationUrl: data.data.authorization_url,
   });
 });
 

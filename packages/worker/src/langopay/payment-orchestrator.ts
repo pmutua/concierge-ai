@@ -99,12 +99,12 @@ export class PaymentOrchestrator {
         correlationId: req.correlationId,
       });
       await emitSecurityEvent(this.env, {
-        type: SecurityEventType.PAYMENT_POLICY_DENIED,
+        type: SecurityEventType.FRAUD_BLOCK_TRIGGERED,
         tenantId: req.tenantId,
         actorType: "system",
         actorId: req.subscriberId,
         correlationId: req.correlationId,
-        metadata: { intentId, amount: req.amount, score: fraud.score, reason: "fraud_blocked" },
+        metadata: { intentId, amount: req.amount, score: fraud.score, flags: fraud.flags.map(f => f.ruleId) },
         timestamp: Date.now(),
       });
       return { ok: false, status: "failed", intentId, error: "Payment blocked by fraud engine" };
@@ -407,5 +407,79 @@ export class PaymentOrchestrator {
         timestamp: Date.now(),
       });
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Paystack guest payment (alternative to M-Pesa STK push)
+  // ---------------------------------------------------------------------------
+
+  async initiatePaystackPayment(req: PaymentOrchestratorRequest & {
+    email?: string;
+    callbackUrl?: string;
+    paystackSecretKey: string;
+  }): Promise<PaymentOrchestratorResult & { authorizationUrl?: string; accessCode?: string; reference?: string }> {
+    const idempotencyKey = await this.computeIdempotencyKey(req);
+    const existing = await this.findExistingIntent(req.tenantId, idempotencyKey);
+    if (existing) {
+      return { ok: true, status: existing.status, intentId: existing.id };
+    }
+
+    const intentId = generateEntityId("pay");
+    await this.env.PLATFORM_DB.prepare(
+      `INSERT INTO payment_intents
+       (id, tenant_id, subscriber_id, domain_id, amount, currency, status, description, idempotency_key)
+       VALUES (?, ?, ?, ?, ?, ?, 'initiated', ?, ?)`,
+    )
+      .bind(intentId, req.tenantId, req.subscriberId, req.domainId, req.amount, req.currency, req.description, idempotencyKey)
+      .run();
+
+    await this.recordEvent(intentId, req.tenantId, "paystack_init", "initiated", {
+      workflowId: req.workflowId,
+      correlationId: req.correlationId,
+    });
+
+    const reference = `ps_${intentId.slice(0, 12)}_${Date.now()}`;
+    const baseUrl = this.env.PAYSTACK_BASE_URL ?? "https://api.paystack.co";
+    const resp = await fetch(`${baseUrl}/transaction/initialize`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${req.paystackSecretKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        email: req.email ?? `${req.subscriberId}@guest.concierge-ai.co`,
+        amount: req.amount * 100,
+        reference,
+        currency: req.currency,
+        metadata: {
+          tenantId: req.tenantId,
+          subscriberId: req.subscriberId,
+          intentId,
+          workflowId: req.workflowId,
+          type: "guest_room_payment",
+        },
+        callback_url: req.callbackUrl,
+      }),
+    });
+
+    const data = await resp.json() as { status: boolean; data?: { access_code: string; authorization_url: string; reference: string } };
+    if (!data.status || !data.data) {
+      await this.updateIntentStatus(intentId, "failed");
+      await this.recordEvent(intentId, req.tenantId, "paystack_failed", "failed", { error: "initialization_failed" });
+      return { ok: false, status: "failed", intentId, error: "Paystack initialization failed" };
+    }
+
+    await this.createTransaction(intentId, req.tenantId, data.data.reference, "paystack", { accessCode: data.data.access_code });
+    await this.updateIntentStatus(intentId, "pending", data.data.reference);
+    await this.recordEvent(intentId, req.tenantId, "paystack_pending", "pending", { reference: data.data.reference });
+
+    return {
+      ok: true,
+      status: "pending",
+      intentId,
+      accessCode: data.data.access_code,
+      authorizationUrl: data.data.authorization_url,
+      reference: data.data.reference,
+    };
   }
 }

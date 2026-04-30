@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Channel Adapter Interface & Registry
+// Concierge AI — Channel Adapter Interface & Registry
 // =============================================================================
 // Re-exports the ChannelAdapter interface from shared types and provides
 // the channel adapter registry for looking up adapters by channel type.

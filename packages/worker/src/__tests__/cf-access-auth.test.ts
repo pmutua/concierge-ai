@@ -94,7 +94,7 @@ describe("cfAccessAuth middleware", () => {
     const { token, jwk } = await createSignedCfAccessJwt({
       kid: "kid_valid_1",
       sub: "admin-sub-1",
-      email: "admin@kynes.test",
+      email: "admin@concierge.test",
       aud: "aud_1",
     });
 
@@ -130,7 +130,7 @@ describe("cfAccessAuth middleware", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
-      adminEmail: "admin@kynes.test",
+      adminEmail: "admin@concierge.test",
       adminSub: "admin-sub-1",
     });
     expect(fetchMock).toHaveBeenCalledWith("https://team.example.com/cdn-cgi/access/certs");
@@ -145,7 +145,7 @@ describe("cfAccessAuth middleware", () => {
     const { token, jwk } = await createSignedCfAccessJwt({
       kid: "kid_cache_1",
       sub: "admin-sub-cache",
-      email: "cache@kynes.test",
+      email: "cache@concierge.test",
       aud: "aud_cache",
       iss: "https://team-cache.example.com",
     });

@@ -6,7 +6,7 @@ export interface Env {
   // Durable Objects
   DOMAIN_ORCHESTRATOR: DurableObjectNamespace;
   WORKFLOW_SUB_AGENT: DurableObjectNamespace;
-  KYNES_INTERNAL_AGENT: DurableObjectNamespace;
+  CONCIERGE_INTERNAL_AGENT: DurableObjectNamespace;
 
   // D1
   PLATFORM_DB: D1Database;
@@ -34,13 +34,14 @@ export interface Env {
   TELEGRAM_API: string;
   ALLOWED_ORIGINS?: string;
   PAYSTACK_BASE_URL?: string;
+  DASHBOARD_URL?: string;
 
   // Secrets (set via `wrangler secret put`)
   WHATSAPP_VERIFY_TOKEN: string;
   WHATSAPP_API_TOKEN: string;
   CF_ACCESS_TEAM_DOMAIN: string;
   CF_ACCESS_AUD: string;
-  KYNES_INTERNAL_SECRET: string;
+  CONCIERGE_INTERNAL_SECRET: string;
   LANGOPAY_A2A_SECRET: string;
   DARAJA_CONSUMER_KEY: string;
   DARAJA_CONSUMER_SECRET: string;

@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Shared Types (Barrel Export)
+// Concierge AI — Shared Types (Barrel Export)
 // =============================================================================
 // Re-exports all types from domain-bounded modules.
 // Existing imports from "../shared/types" continue to work unchanged.
@@ -20,7 +20,7 @@ export type {
 
 export type {
   TenantChannelConfig,
-  KynesInternalChannelConfig,
+  InternalChannelConfig,
   DomainRegistryEntry,
   SubAgentRegistryEntry,
   SubscriberProfile,
@@ -28,6 +28,22 @@ export type {
 
 export type { SessionKey } from "./session";
 export { buildSessionKey, parseSessionKey } from "./session";
+
+export type {
+  Permission,
+  PlatformRole,
+  TenantRole,
+  Role,
+} from "./permissions";
+
+export {
+  PERMISSIONS,
+  ROLE_PERMISSIONS,
+  hasPermission,
+  hasAllPermissions,
+  hasAnyPermission,
+  mapLegacyRole,
+} from "./permissions";
 
 export type {
   OrchestratorRequest,

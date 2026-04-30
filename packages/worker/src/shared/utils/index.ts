@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Shared Utilities (Barrel Export)
+// Concierge AI — Shared Utilities (Barrel Export)
 // =============================================================================
 // Re-exports all utilities from focused modules.
 // Existing imports from "../shared/utils" continue to work unchanged.

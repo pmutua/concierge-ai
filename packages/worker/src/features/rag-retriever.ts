@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — RAG Retriever
+// Concierge AI — RAG Retriever
 // =============================================================================
 // Retrieves tenant knowledge base (FAQs + KB documents from R2) and builds
 // context snippets for injection into AI conversation prompts.

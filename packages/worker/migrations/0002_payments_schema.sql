@@ -1,5 +1,5 @@
 -- =============================================================================
--- Kynes MAP — Payments Schema (D1)
+-- Concierge AI MAP — Payments Schema (D1)
 -- =============================================================================
 -- Adds payment lifecycle tables: intents, transactions, events, fraud flags,
 -- idempotency keys.

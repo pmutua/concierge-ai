@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Receipt Generator
+// Concierge AI — Receipt Generator
 // =============================================================================
 // Generates payment receipts after confirmed M-Pesa or bank transactions.
 // Receipts are stored in R2 and sent to the customer via their channel.
@@ -254,7 +254,7 @@ function buildReceiptHtml(data: ReceiptData): string {
   </div>
   <div class="footer">
     <p>This is an automatically generated receipt.</p>
-    <p>Powered by Kynes MAP</p>
+    <p>Powered by Concierge AI</p>
   </div>
 </body>
 </html>`;

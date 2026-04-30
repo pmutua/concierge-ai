@@ -1,5 +1,5 @@
 -- =============================================================================
--- Kynes MAP — Feature Tables (D1)
+-- Concierge AI MAP — Feature Tables (D1)
 -- =============================================================================
 -- Adds tables for: receipts, churn events, SACCO/chama tracking, product
 -- catalogue, and Swahili intent logs.

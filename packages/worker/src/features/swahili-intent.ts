@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP — Swahili Intent Parser
+// Concierge AI — Swahili Intent Parser
 // =============================================================================
 // Parses business intents from Swahili, Sheng, and code-switched messages
 // using Workers AI (Llama 3.1 8B) with few-shot prompting.

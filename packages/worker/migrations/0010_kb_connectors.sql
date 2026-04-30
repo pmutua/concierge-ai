@@ -1,5 +1,5 @@
 -- =============================================================================
--- Kynes MAP — KB Connectors (D1)
+-- Concierge AI — KB Connectors (D1)
 -- =============================================================================
 -- Pluggable third-party document connectors for the Knowledge Base.
 -- Supports Google Docs, Google Drive, Notion, Dropbox, and custom HTTP sources.

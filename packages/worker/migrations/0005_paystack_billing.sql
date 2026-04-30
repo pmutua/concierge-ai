@@ -1,5 +1,5 @@
 -- =============================================================================
--- Kynes MAP — Paystack Billing Schema (D1)
+-- Concierge AI MAP — Paystack Billing Schema (D1)
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS billing_subscriptions (
