@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes MAP → CLAW3D Event Bridge Worker
+// Concierge AI → CLAW3D Event Bridge Worker
 //
 // Read-only SSE bridge that polls the Platform D1 audit_log table and
 // streams mapped events to CLAW3D's office visualization layer.
@@ -15,7 +15,7 @@ import { cors } from "hono/cors";
 
 import type { Env } from "./types";
 import { mapAuditToOfficeEvent } from "./mapper";
-import { KYNES_AGENTS, agentListPayload } from "./agents";
+import { CONCIERGE_AGENTS, agentListPayload } from "./agents";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -58,7 +58,7 @@ function requireAuth(c: any, next: () => Promise<void>) {
 app.get("/health", (c) => {
   return c.json({
     status: "ok",
-    service: "kynes-event-bridge",
+    service: "concierge-event-bridge",
     timestamp: new Date().toISOString(),
   });
 });

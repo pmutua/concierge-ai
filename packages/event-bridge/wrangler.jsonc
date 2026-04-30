@@ -1,13 +1,13 @@
 /**
- * wrangler.jsonc — Kynes MAP Event Bridge Worker
+ * wrangler.jsonc — Concierge AI Event Bridge Worker
  *
  * Read-only consumer of the Platform D1 audit_log table.
  * Streams events to CLAW3D via SSE.
- * Shares the same D1 database binding as @kynes/worker (read-only access).
+ * Shares the same D1 database binding as @concierge/worker (read-only access).
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "kynes-event-bridge",
+	"name": "concierge-event-bridge",
 	"main": "src/index.ts",
 	"compatibility_date": "2025-03-17",
 	"compatibility_flags": ["nodejs_compat"],
@@ -16,8 +16,8 @@
 	"d1_databases": [
 		{
 			"binding": "PLATFORM_DB",
-			"database_name": "kynes-platform",
-			"database_id": "3a80a694-55fa-474a-aec7-6d49ecbd48fd"
+			"database_name": "concierge-platform",
+			"database_id": "placeholder-create-new-d1"
 		}
 	],
 

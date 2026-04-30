@@ -1,11 +1,11 @@
 // =============================================================================
-// Audit Log → CLAW3D Office Event Mapper
+// Audit Log → Hotel Office Event Mapper
 //
-// Transforms Platform D1 audit_log rows into CLAW3D-compatible office events
-// that drive agent animations, room transitions, and activity cues in the
-// 3D visualization layer.
+// Transforms Platform D1 audit_log rows into office events that drive
+// agent animations, room transitions, and activity cues in the 3D
+// hotel back-office visualization.
 //
-// Event schema follows CLAW3D's EventFrame contract so the office scene
+// Event schema follows the EventFrame contract so the office scene
 // can consume these events natively through its eventTriggers pipeline.
 // =============================================================================
 
@@ -68,219 +68,209 @@ const ACTION_MAP: Record<string, OfficeBehavior> = {
   // -- Chat / Conversation --
   message_received: {
     type: "agent.working",
-    destination: "desk",
+    destination: "reception",
     animation: "typing",
-    summaryTemplate: "Processing incoming message",
+    summaryTemplate: "Guest message received",
   },
   message_sent: {
     type: "agent.streaming",
-    destination: "desk",
+    destination: "reception",
     animation: "presenting",
-    summaryTemplate: "Sent response to customer",
+    summaryTemplate: "Sent reply to guest",
   },
   conversation_created: {
     type: "agent.working",
     destination: "reception",
     animation: "greeting",
-    summaryTemplate: "Started new conversation",
+    summaryTemplate: "New guest conversation started",
   },
   conversation_escalated: {
     type: "agent.escalation",
-    destination: "meeting-room",
+    destination: "gm-office",
     animation: "discussing",
-    summaryTemplate: "Escalated to human operator",
+    summaryTemplate: "Escalated to human staff",
+  },
+
+  // -- Bookings --
+  booking_created: {
+    type: "agent.working",
+    destination: "reservations",
+    animation: "writing",
+    summaryTemplate: "New booking created",
+  },
+  booking_confirmed: {
+    type: "agent.meeting",
+    destination: "reservations",
+    animation: "celebrating",
+    summaryTemplate: "Booking confirmed",
+  },
+  booking_cancelled: {
+    type: "agent.error",
+    destination: "reservations",
+    animation: "concerned",
+    summaryTemplate: "Booking cancelled",
+  },
+  check_availability: {
+    type: "agent.thinking",
+    destination: "reservations",
+    animation: "thinking",
+    summaryTemplate: "Checking room availability",
+  },
+  room_selected: {
+    type: "agent.working",
+    destination: "reservations",
+    animation: "presenting",
+    summaryTemplate: "Guest selected room",
   },
 
   // -- Payments --
   payment_initiated: {
     type: "agent.payment",
-    destination: "finance-room",
+    destination: "cashier",
     animation: "working",
     summaryTemplate: "Initiated M-Pesa STK Push",
   },
   payment_completed: {
     type: "agent.payment",
-    destination: "finance-room",
+    destination: "cashier",
     animation: "celebrating",
-    summaryTemplate: "Payment confirmed",
+    summaryTemplate: "Payment confirmed — KES received",
   },
   payment_failed: {
     type: "agent.error",
-    destination: "finance-room",
+    destination: "cashier",
     animation: "concerned",
     summaryTemplate: "Payment failed",
   },
   stk_push_sent: {
     type: "agent.payment",
-    destination: "finance-room",
+    destination: "cashier",
     animation: "typing",
-    summaryTemplate: "STK Push sent to customer",
+    summaryTemplate: "STK Push sent to guest phone",
   },
   stk_callback_received: {
     type: "agent.payment",
-    destination: "finance-room",
+    destination: "cashier",
     animation: "working",
-    summaryTemplate: "Processing STK callback",
+    summaryTemplate: "Processing M-Pesa callback",
+  },
+  receipt_generated: {
+    type: "agent.working",
+    destination: "cashier",
+    animation: "writing",
+    summaryTemplate: "Receipt generated for guest",
   },
 
   // -- Knowledge Base --
   kb_document_uploaded: {
     type: "agent.working",
-    destination: "library",
+    destination: "back-office",
     animation: "reading",
-    summaryTemplate: "Processing new KB document",
+    summaryTemplate: "Processing hotel policy document",
   },
   kb_connector_synced: {
     type: "agent.working",
-    destination: "library",
+    destination: "back-office",
     animation: "typing",
-    summaryTemplate: "Syncing knowledge connector",
+    summaryTemplate: "Syncing knowledge base",
   },
   faq_created: {
     type: "agent.working",
-    destination: "library",
+    destination: "back-office",
     animation: "writing",
-    summaryTemplate: "Created new FAQ entry",
+    summaryTemplate: "New FAQ: guest query answered",
   },
   faq_updated: {
     type: "agent.working",
-    destination: "library",
+    destination: "back-office",
     animation: "writing",
-    summaryTemplate: "Updated FAQ entry",
+    summaryTemplate: "Updated hotel FAQ",
   },
 
-  // -- Leads & Analytics --
+  // -- Revenue & Analytics --
   lead_scored: {
     type: "agent.thinking",
-    destination: "analytics-room",
+    destination: "revenue-office",
     animation: "thinking",
-    summaryTemplate: "Scoring lead",
+    summaryTemplate: "Scoring booking lead",
   },
   lead_stage_updated: {
     type: "agent.working",
-    destination: "analytics-room",
+    destination: "revenue-office",
     animation: "presenting",
-    summaryTemplate: "Updated lead pipeline stage",
+    summaryTemplate: "Updated booking pipeline",
   },
   churn_risk_detected: {
     type: "agent.thinking",
-    destination: "analytics-room",
+    destination: "revenue-office",
     animation: "concerned",
-    summaryTemplate: "Detected churn risk signal",
+    summaryTemplate: "Guest cancellation risk detected",
   },
   analytics_computed: {
     type: "agent.thinking",
-    destination: "analytics-room",
+    destination: "revenue-office",
     animation: "working",
-    summaryTemplate: "Computing analytics",
+    summaryTemplate: "Computing occupancy analytics",
   },
 
   // -- Security --
   security_event: {
     type: "agent.error",
-    destination: "security-room",
+    destination: "security-booth",
     animation: "alert",
     summaryTemplate: "Security event detected",
   },
   rate_limit_exceeded: {
     type: "agent.error",
-    destination: "security-room",
+    destination: "security-booth",
     animation: "alert",
     summaryTemplate: "Rate limit exceeded",
   },
   fraud_signal_detected: {
     type: "agent.error",
-    destination: "security-room",
+    destination: "security-booth",
     animation: "investigating",
-    summaryTemplate: "Investigating fraud signal",
-  },
-  kyc_validation: {
-    type: "agent.working",
-    destination: "security-room",
-    animation: "reviewing",
-    summaryTemplate: "Running KYC validation",
+    summaryTemplate: "Investigating suspicious activity",
   },
 
   // -- Tenant / Admin --
   tenant_created: {
     type: "agent.meeting",
-    destination: "meeting-room",
+    destination: "gm-office",
     animation: "celebrating",
-    summaryTemplate: "New tenant onboarded",
+    summaryTemplate: "New hotel onboarded",
   },
   tenant_updated: {
     type: "agent.working",
-    destination: "desk",
+    destination: "gm-office",
     animation: "typing",
-    summaryTemplate: "Updated tenant configuration",
+    summaryTemplate: "Updated hotel configuration",
   },
   settings_updated: {
     type: "agent.working",
-    destination: "desk",
+    destination: "gm-office",
     animation: "typing",
     summaryTemplate: "Updated settings",
   },
 
-  // -- Domain Operations --
-  property_created: {
+  // -- Guest Services --
+  special_request: {
     type: "agent.working",
-    destination: "domain-desk",
-    animation: "writing",
-    summaryTemplate: "Created property listing",
-  },
-  viewing_scheduled: {
-    type: "agent.working",
-    destination: "domain-desk",
+    destination: "guest-lounge",
     animation: "presenting",
-    summaryTemplate: "Scheduled property viewing",
+    summaryTemplate: "Handling special request",
   },
-  unit_rent_recorded: {
-    type: "agent.payment",
-    destination: "finance-room",
-    animation: "working",
-    summaryTemplate: "Recorded rent payment",
+  complaint: {
+    type: "agent.escalation",
+    destination: "guest-lounge",
+    animation: "discussing",
+    summaryTemplate: "Addressing guest complaint",
   },
-  maintenance_ticket_created: {
+  airport_pickup_scheduled: {
     type: "agent.working",
-    destination: "domain-desk",
-    animation: "typing",
-    summaryTemplate: "Created maintenance ticket",
-  },
-  invoice_processed: {
-    type: "agent.working",
-    destination: "finance-room",
-    animation: "reviewing",
-    summaryTemplate: "Processing invoice",
-  },
-  invoice_approved: {
-    type: "agent.meeting",
-    destination: "finance-room",
-    animation: "celebrating",
-    summaryTemplate: "Invoice approved",
-  },
-  receipt_generated: {
-    type: "agent.working",
-    destination: "finance-room",
-    animation: "writing",
-    summaryTemplate: "Generated receipt",
-  },
-  catalogue_updated: {
-    type: "agent.working",
-    destination: "domain-desk",
-    animation: "typing",
-    summaryTemplate: "Updated product catalogue",
-  },
-  chama_contribution: {
-    type: "agent.payment",
-    destination: "finance-room",
-    animation: "working",
-    summaryTemplate: "Recorded chama contribution",
-  },
-  reminder_sent: {
-    type: "agent.working",
-    destination: "desk",
+    destination: "lobby",
     animation: "presenting",
-    summaryTemplate: "Sent scheduled reminder",
+    summaryTemplate: "Airport pickup arranged",
   },
 
   // -- Queue / Infrastructure --
@@ -288,7 +278,7 @@ const ACTION_MAP: Record<string, OfficeBehavior> = {
     type: "agent.server-room",
     destination: "server-room",
     animation: "working",
-    summaryTemplate: "Processed queue message",
+    summaryTemplate: "Processed background job",
   },
   dlq_received: {
     type: "agent.error",
@@ -300,13 +290,13 @@ const ACTION_MAP: Record<string, OfficeBehavior> = {
   // -- Channels --
   channel_created: {
     type: "agent.working",
-    destination: "comms-room",
+    destination: "reception",
     animation: "typing",
     summaryTemplate: "New channel configured",
   },
   webhook_received: {
     type: "agent.working",
-    destination: "server-room",
+    destination: "reception",
     animation: "working",
     summaryTemplate: "Webhook received",
   },
@@ -317,7 +307,7 @@ const ACTION_MAP: Record<string, OfficeBehavior> = {
 // ---------------------------------------------------------------------------
 
 /**
- * Transform a Platform D1 audit_log row into a CLAW3D office event.
+ * Transform a Platform D1 audit_log row into a hotel office event.
  *
  * Returns null if the row can't be meaningfully mapped (unknown actor + action).
  */

@@ -1,319 +1,217 @@
 // =============================================================================
-// Kynes MAP — Startup Agent Registry
+// Concierge AI — Hotel Staff Agent Registry
 //
-// Lean startup org — 18 agents, 1 open-plan floor, 5 pods.
-// Everyone wears multiple hats. No middle management bloat.
+// Virtual hotel back-office — 10 agents, 1 floor, 4 departments.
+// Each agent maps to a hotel role that lights up during guest interactions.
 //
-// Reporting structure (flat, startup-style):
+// Reporting structure:
 //
-//   YOU (Founder) — watches everything from HQ
-//   └── Atlas (CEO) — strategy, approvals, compliance escalation
-//        ├── ENG POD — Sage (CTO), Coda (Dev), Lux (QA), Bolt (DevOps)
-//        ├── OPS POD — Nova (COO), Relay (Channels), Echo (Concierge),
-//        │             Core (Infra), Vault (Security)
-//        ├── GROWTH POD — Arc (Growth), Prism (CS), Dash (Analytics)
-//        ├── MONEY POD — Mint (Payments), Tally (Billing)
-//        └── DOMAIN POD — Index (Knowledge), Terra (Property),
-//                         Hive (Commerce), Ember (Services)
+//   YOU (Hotel Owner) — watches everything from HQ
+//   └── Amani (General Manager) — oversight, approvals, escalations
+//        ├── FRONT OFFICE — Zuri (Front Desk), Jabali (Concierge AI)
+//        ├── HOUSEKEEPING — Imani (Rooms Manager), Baraka (Night Auditor)
+//        ├── REVENUE — Nia (Revenue Manager), Lango (Payment Agent)
+//        └── GUEST SERVICES — Fadhili (Guest Relations), Maarifa (Knowledge),
+//                             Usalama (Security)
 //
 // =============================================================================
 
-export type KynesPod = "leadership" | "eng" | "ops" | "growth" | "money" | "domain";
+export type ConciergePod = "management" | "front-office" | "housekeeping" | "revenue" | "guest-services";
 
-export type KynesAgent = {
+export type ConciergeAgent = {
   id: string;
   name: string;
   role: string;
   desk: string;
   avatar: string;
-  pod: KynesPod;
-  /** Who this agent reports to (agent id). null = reports to founder. */
+  pod: ConciergePod;
+  /** Who this agent reports to (agent id). null = reports to owner. */
   reportsTo: string | null;
   /** Maps to actor_type + actor_id patterns in audit_log */
   matchPatterns: string[];
 };
 
 /**
- * The Kynes startup team — 18 agents, 1 open-plan floor, 5 pods.
+ * The Concierge AI hotel team — 10 agents across 4 departments.
  *
- * This mirrors a real YC startup: flat hierarchy, everyone owns their
- * domain end-to-end, pod leads report directly to CEO, no layers.
+ * Maps to a virtual hotel back-office. When a guest messages on WhatsApp
+ * or Telegram, you see the Front Desk agent light up, then Concierge AI
+ * processes the booking, Payment Agent handles M-Pesa, and Guest Relations
+ * sends confirmation. All animated in real-time.
  *
  * Each agent maps to one or more actor patterns from the audit_log table.
- * The 3D office renders these as characters at their assigned desks,
- * moving between pods based on activity.
  */
-export const KYNES_AGENTS: KynesAgent[] = [
+export const CONCIERGE_AGENTS: ConciergeAgent[] = [
   // =========================================================================
-  // LEADERSHIP (2) — CEO office corner
+  // MANAGEMENT (1) — GM office
   // =========================================================================
   {
-    id: "kynes-ceo",
-    name: "Atlas",
-    role: "CEO",
-    desk: "ceo-desk",
-    avatar: "🏛️",
-    pod: "leadership",
-    reportsTo: null, // reports to founder (you)
+    id: "hotel-gm",
+    name: "Amani",
+    role: "General Manager",
+    desk: "gm-desk",
+    avatar: "🏨",
+    pod: "management",
+    reportsTo: null,
     matchPatterns: [
-      "KynesInternalAgentDO", "ceo_agent", "system:platform",
-      "compliance_agent", "audit_review", "cbk_", "regulatory_",
-    ],
-  },
-  {
-    id: "kynes-coo",
-    name: "Nova",
-    role: "COO",
-    desk: "coo-desk",
-    avatar: "🎯",
-    pod: "leadership",
-    reportsTo: "kynes-ceo",
-    matchPatterns: [
-      "DomainOrchestratorDO", "orchestrator", "agent:orchestrator",
-      "ops_agent", "infra_alert", "uptime_", "incident_response",
+      "ConciergeInternalAgentDO", "system:platform", "ceo_agent",
+      "compliance_agent", "audit_review", "tenant_create",
+      "settings_updated", "tenant_updated",
     ],
   },
 
   // =========================================================================
-  // ENG POD (4) — build the product
+  // FRONT OFFICE (2) — reception & guest intake
   // =========================================================================
   {
-    id: "kynes-cto",
-    name: "Sage",
-    role: "CTO",
-    desk: "eng-1",
-    avatar: "🔧",
-    pod: "eng",
-    reportsTo: "kynes-ceo",
-    matchPatterns: [
-      "engineering_agent", "system_health", "incident_",
-      "pe_review", "code_review", "pr_review", "security_scan",
-      "architecture_", "design_doc",
-    ],
-  },
-  {
-    id: "kynes-dev",
-    name: "Coda",
-    role: "Full-Stack Dev",
-    desk: "eng-2",
-    avatar: "⌨️",
-    pod: "eng",
-    reportsTo: "kynes-cto",
-    matchPatterns: [
-      "pe_codegen", "code_gen", "pr_open", "commit_",
-      "feature_", "bugfix_", "refactor_",
-    ],
-  },
-  {
-    id: "kynes-qa",
-    name: "Lux",
-    role: "QA Engineer",
-    desk: "eng-3",
-    avatar: "🧪",
-    pod: "eng",
-    reportsTo: "kynes-cto",
-    matchPatterns: [
-      "pe_qa", "test_run", "staging_deploy", "regression_",
-      "e2e_", "unit_test", "coverage_",
-    ],
-  },
-  {
-    id: "kynes-devops",
-    name: "Bolt",
-    role: "DevOps",
-    desk: "eng-4",
-    avatar: "🚀",
-    pod: "eng",
-    reportsTo: "kynes-cto",
-    matchPatterns: [
-      "pe_deploy", "production_deploy", "migration_", "rollback_",
-      "pe_monitor", "post_deploy", "health_check", "auto_rollback",
-      "wrangler_", "d1_migration",
-    ],
-  },
-
-  // =========================================================================
-  // OPS POD (4) — run the platform day-to-day
-  // =========================================================================
-  {
-    id: "kynes-channels",
-    name: "Relay",
-    role: "Channel Ops",
-    desk: "ops-1",
-    avatar: "📱",
-    pod: "ops",
-    reportsTo: "kynes-coo",
+    id: "hotel-frontdesk",
+    name: "Zuri",
+    role: "Front Desk",
+    desk: "reception-1",
+    avatar: "🛎️",
+    pod: "front-office",
+    reportsTo: "hotel-gm",
     matchPatterns: [
       "whatsapp", "channel:whatsapp", "telegram", "channel:telegram",
-      "sms", "channel:sms", "channel:web", "webhook_",
+      "channel:web", "webhook_", "message_received", "conversation_created",
+      "DomainOrchestratorDO", "orchestrator",
     ],
   },
   {
-    id: "kynes-concierge",
-    name: "Echo",
-    role: "Customer Concierge",
-    desk: "ops-2",
-    avatar: "💬",
-    pod: "ops",
-    reportsTo: "kynes-coo",
+    id: "hotel-concierge",
+    name: "Jabali",
+    role: "Concierge AI",
+    desk: "reception-2",
+    avatar: "🤖",
+    pod: "front-office",
+    reportsTo: "hotel-frontdesk",
     matchPatterns: [
       "WorkflowSubAgentDO", "sub_agent", "agent:workflow",
-      "message_", "chat_", "conversation_",
-    ],
-  },
-  {
-    id: "kynes-infra",
-    name: "Core",
-    role: "Infrastructure",
-    desk: "ops-3",
-    avatar: "⚙️",
-    pod: "ops",
-    reportsTo: "kynes-coo",
-    matchPatterns: [
-      "Queue", "queue_", "DLQ", "dlq_",
-      "cron_", "alarm_", "worker_", "do_",
-    ],
-  },
-  {
-    id: "kynes-security",
-    name: "Vault",
-    role: "Security",
-    desk: "ops-4",
-    avatar: "🛡️",
-    pod: "ops",
-    reportsTo: "kynes-coo",
-    matchPatterns: [
-      "security_", "fraud_", "kyc_", "rate_limit",
-      "pin_redact", "auth_", "access_",
+      "message_sent", "chat_", "conversation_",
+      "check_availability", "get_price", "make_booking",
+      "amenities_query", "special_request",
     ],
   },
 
   // =========================================================================
-  // GROWTH POD (3) — grow revenue + keep tenants happy
+  // HOUSEKEEPING (2) — rooms & maintenance
   // =========================================================================
   {
-    id: "kynes-growth",
-    name: "Arc",
-    role: "Head of Growth",
-    desk: "growth-1",
-    avatar: "🤝",
-    pod: "growth",
-    reportsTo: "kynes-ceo",
+    id: "hotel-rooms",
+    name: "Imani",
+    role: "Rooms Manager",
+    desk: "housekeeping-1",
+    avatar: "🛏️",
+    pod: "housekeeping",
+    reportsTo: "hotel-gm",
     matchPatterns: [
-      "sales_agent", "prospect_", "trial_", "onboarding_",
-      "tenant_create", "tenant_upgrade", "churn_",
+      "booking_", "room_", "check_in", "checkout",
+      "availability_", "occupancy_", "maintenance_",
+      "hotel", "hospitality",
     ],
   },
   {
-    id: "kynes-cs",
-    name: "Prism",
-    role: "Customer Success",
-    desk: "growth-2",
-    avatar: "⭐",
-    pod: "growth",
-    reportsTo: "kynes-growth",
+    id: "hotel-nightaudit",
+    name: "Baraka",
+    role: "Night Auditor",
+    desk: "housekeeping-2",
+    avatar: "🌙",
+    pod: "housekeeping",
+    reportsTo: "hotel-rooms",
     matchPatterns: [
-      "cs_agent", "tenant_health", "support_escalation",
-      "nps_", "feedback_", "ticket_",
-    ],
-  },
-  {
-    id: "kynes-intel",
-    name: "Dash",
-    role: "Data & Analytics",
-    desk: "growth-3",
-    avatar: "📈",
-    pod: "growth",
-    reportsTo: "kynes-growth",
-    matchPatterns: [
-      "analytics", "churn_", "lead_", "metric",
-      "mrr_", "arr_", "revenue_", "report_",
+      "cron_", "alarm_", "queue_", "DLQ", "dlq_",
+      "Queue", "worker_", "do_", "report_",
+      "analytics_computed", "revenue_",
     ],
   },
 
   // =========================================================================
-  // MONEY POD (2) — every shilling flows through here
+  // REVENUE (2) — payments & pricing
   // =========================================================================
   {
-    id: "kynes-payments",
-    name: "Mint",
-    role: "Payments Lead",
-    desk: "money-1",
-    avatar: "💰",
-    pod: "money",
-    reportsTo: "kynes-ceo",
-    matchPatterns: [
-      "LangoPay", "langopay", "daraja", "mpesa", "paystack",
-      "stk_", "payment_", "transaction_", "a2a_",
-    ],
-  },
-  {
-    id: "kynes-billing",
-    name: "Tally",
-    role: "Billing",
-    desk: "money-2",
+    id: "hotel-revenue",
+    name: "Nia",
+    role: "Revenue Manager",
+    desk: "revenue-1",
     avatar: "📊",
-    pod: "money",
-    reportsTo: "kynes-payments",
+    pod: "revenue",
+    reportsTo: "hotel-gm",
     matchPatterns: [
-      "billing", "subscription", "paystack_webhook",
-      "invoice_", "plan_", "upgrade_",
+      "analytics", "lead_", "metric", "mrr_",
+      "pricing_", "rate_", "forecast_",
+      "billing", "subscription", "invoice_",
+    ],
+  },
+  {
+    id: "hotel-payments",
+    name: "Lango",
+    role: "Payment Agent",
+    desk: "revenue-2",
+    avatar: "💰",
+    pod: "revenue",
+    reportsTo: "hotel-revenue",
+    matchPatterns: [
+      "LangoPay", "langopay", "daraja", "mpesa",
+      "stk_", "payment_", "transaction_", "a2a_",
+      "receipt_", "deposit_",
     ],
   },
 
   // =========================================================================
-  // DOMAIN POD (4) — tenant knowledge + domain specialists
+  // GUEST SERVICES (4) — experience, knowledge, security
   // =========================================================================
   {
-    id: "kynes-knowledge",
-    name: "Index",
-    role: "Knowledge Lead",
-    desk: "domain-1",
+    id: "hotel-guestrel",
+    name: "Fadhili",
+    role: "Guest Relations",
+    desk: "guest-services-1",
+    avatar: "⭐",
+    pod: "guest-services",
+    reportsTo: "hotel-gm",
+    matchPatterns: [
+      "cs_agent", "support_escalation", "complaint",
+      "feedback_", "ticket_", "nps_",
+      "cancellation_", "special_request", "talk_to_human",
+    ],
+  },
+  {
+    id: "hotel-knowledge",
+    name: "Maarifa",
+    role: "Knowledge Base",
+    desk: "guest-services-2",
     avatar: "📚",
-    pod: "domain",
-    reportsTo: "kynes-coo",
+    pod: "guest-services",
+    reportsTo: "hotel-guestrel",
     matchPatterns: [
       "kb_", "rag_", "faq_", "connector_",
-      "document_", "upload_",
+      "document_", "upload_", "checkout_query",
+      "check_in_query", "amenities_query",
     ],
   },
   {
-    id: "kynes-property",
-    name: "Terra",
-    role: "Property Specialist",
-    desk: "domain-2",
-    avatar: "🏠",
-    pod: "domain",
-    reportsTo: "kynes-knowledge",
+    id: "hotel-security",
+    name: "Usalama",
+    role: "Security",
+    desk: "guest-services-3",
+    avatar: "🛡️",
+    pod: "guest-services",
+    reportsTo: "hotel-gm",
     matchPatterns: [
-      "property_", "viewing_", "unit_", "maintenance_",
-      "real_estate", "landlord",
+      "security_", "fraud_", "rate_limit",
+      "auth_", "access_", "pin_redact",
     ],
   },
   {
-    id: "kynes-commerce",
-    name: "Hive",
-    role: "Commerce Specialist",
-    desk: "domain-3",
-    avatar: "🛒",
-    pod: "domain",
-    reportsTo: "kynes-knowledge",
+    id: "hotel-transport",
+    name: "Safari",
+    role: "Transport & Logistics",
+    desk: "guest-services-4",
+    avatar: "🚐",
+    pod: "guest-services",
+    reportsTo: "hotel-guestrel",
     matchPatterns: [
-      "catalogue_", "invoice_", "receipt_", "chama_",
-      "retail", "inventory_",
-    ],
-  },
-  {
-    id: "kynes-services",
-    name: "Ember",
-    role: "Services Specialist",
-    desk: "domain-4",
-    avatar: "🏨",
-    pod: "domain",
-    reportsTo: "kynes-knowledge",
-    matchPatterns: [
-      "hotel", "clinic", "booking_", "appointment_",
-      "hospitality", "healthcare",
+      "airport_pickup", "transport_", "shuttle_",
+      "request_airport_pickup", "logistics_",
     ],
   },
 ];
@@ -321,41 +219,41 @@ export const KYNES_AGENTS: KynesAgent[] = [
 // -- Reporting chain helpers ------------------------------------------------
 
 /** Build the full reporting chain from an agent up to the CEO. */
-export function getReportingChain(agentId: string): KynesAgent[] {
-  const chain: KynesAgent[] = [];
-  let current = KYNES_AGENTS.find((a) => a.id === agentId);
+export function getReportingChain(agentId: string): ConciergeAgent[] {
+  const chain: ConciergeAgent[] = [];
+  let current = CONCIERGE_AGENTS.find((a) => a.id === agentId);
   while (current) {
     chain.push(current);
     current = current.reportsTo
-      ? KYNES_AGENTS.find((a) => a.id === current!.reportsTo)
+      ? CONCIERGE_AGENTS.find((a) => a.id === current!.reportsTo)
       : undefined;
   }
   return chain;
 }
 
 /** Get direct reports for an agent. */
-export function getDirectReports(agentId: string): KynesAgent[] {
-  return KYNES_AGENTS.filter((a) => a.reportsTo === agentId);
+export function getDirectReports(agentId: string): ConciergeAgent[] {
+  return CONCIERGE_AGENTS.filter((a) => a.reportsTo === agentId);
 }
 
 /** Get all agents in a pod. */
-export function getPodMembers(pod: KynesPod): KynesAgent[] {
-  return KYNES_AGENTS.filter((a) => a.pod === pod);
+export function getPodMembers(pod: ConciergePod): ConciergeAgent[] {
+  return CONCIERGE_AGENTS.filter((a) => a.pod === pod);
 }
 
 // -- Resolution -------------------------------------------------------------
 
 /**
- * Resolve a CLAW3D agent from an audit_log row's actor fields.
+ * Resolve a hotel staff agent from an audit_log row's actor fields.
  */
 export function resolveAgent(
   actorType: string,
   actorId: string,
   action: string
-): KynesAgent | null {
+): ConciergeAgent | null {
   const haystack = `${actorType}:${actorId}:${action}`.toLowerCase();
 
-  for (const agent of KYNES_AGENTS) {
+  for (const agent of CONCIERGE_AGENTS) {
     for (const pattern of agent.matchPatterns) {
       if (haystack.includes(pattern.toLowerCase())) {
         return agent;
@@ -363,36 +261,39 @@ export function resolveAgent(
     }
   }
 
-  // Fallback heuristics — startup style, route to the right person
+  // Fallback heuristics — route to the right hotel staff member
   const actionLower = action.toLowerCase();
-  if (actionLower.startsWith("payment") || actionLower.includes("stk")) {
-    return KYNES_AGENTS.find((a) => a.id === "kynes-payments") ?? null;
+  if (actionLower.startsWith("payment") || actionLower.includes("stk") || actionLower.includes("mpesa")) {
+    return CONCIERGE_AGENTS.find((a) => a.id === "hotel-payments") ?? null;
   }
   if (actionLower.startsWith("message") || actionLower.includes("chat")) {
-    return KYNES_AGENTS.find((a) => a.id === "kynes-concierge") ?? null;
+    return CONCIERGE_AGENTS.find((a) => a.id === "hotel-concierge") ?? null;
   }
-  if (actionLower.includes("deploy") || actionLower.includes("migrate")) {
-    return KYNES_AGENTS.find((a) => a.id === "kynes-devops") ?? null;
+  if (actionLower.includes("booking") || actionLower.includes("room") || actionLower.includes("availability")) {
+    return CONCIERGE_AGENTS.find((a) => a.id === "hotel-rooms") ?? null;
   }
-  if (actionLower.includes("test") || actionLower.includes("coverage")) {
-    return KYNES_AGENTS.find((a) => a.id === "kynes-qa") ?? null;
+  if (actionLower.includes("receipt") || actionLower.includes("invoice")) {
+    return CONCIERGE_AGENTS.find((a) => a.id === "hotel-revenue") ?? null;
   }
-  if (actionLower.includes("escalat")) {
-    return KYNES_AGENTS.find((a) => a.id === "kynes-coo") ?? null;
+  if (actionLower.includes("escalat") || actionLower.includes("complaint")) {
+    return CONCIERGE_AGENTS.find((a) => a.id === "hotel-guestrel") ?? null;
+  }
+  if (actionLower.includes("kb_") || actionLower.includes("rag_") || actionLower.includes("faq")) {
+    return CONCIERGE_AGENTS.find((a) => a.id === "hotel-knowledge") ?? null;
   }
 
-  // Last resort: COO handles anything unrouted
-  return KYNES_AGENTS.find((a) => a.id === "kynes-coo") ?? null;
+  // Last resort: Front Desk handles anything unrouted
+  return CONCIERGE_AGENTS.find((a) => a.id === "hotel-frontdesk") ?? null;
 }
 
 /**
- * CLAW3D-compatible agent list payload.
+ * HQ-compatible agent list payload for the 3D office visualization.
  */
 export function agentListPayload() {
-  return KYNES_AGENTS.map((agent) => ({
+  return CONCIERGE_AGENTS.map((agent) => ({
     id: agent.id,
     name: agent.name,
-    workspace: `/kynes/${agent.pod}`,
+    workspace: `/hotel/${agent.pod}`,
     identity: { name: agent.name, emoji: agent.avatar },
     role: agent.role,
     pod: agent.pod,
