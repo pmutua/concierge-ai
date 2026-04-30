@@ -113,7 +113,7 @@ export default function AuditPage() {
                     <Badge variant="default">{entry.resource_type}</Badge>
                   </td>
                   <td className="p-3 text-xs text-muted max-w-xs truncate">
-                    {meta.type || entry.metadata?.slice(0, 80)}
+                    {String(meta.type || entry.metadata?.slice(0, 80) || "")}
                   </td>
                 </tr>
               );
