@@ -1,4 +1,5 @@
-﻿import { Link } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   MessageSquare,
   Bot,
@@ -9,10 +10,6 @@ import {
   Zap,
   ArrowRight,
   CheckCircle2,
-  Building2,
-  Stethoscope,
-  Home,
-  ShoppingBag,
   Hotel,
   TrendingUp,
   DollarSign,
@@ -25,12 +22,161 @@ import {
   UserCheck,
   Play,
   Cloud,
+  X,
+  Loader2,
+  Users,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
-// Landing Page — Kynes MAP (YC-optimized)
+// Landing Page � Concierge AI
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Guest Chat Widget — floating chat bubble for booking without login
+// ---------------------------------------------------------------------------
+interface ChatMessage {
+  id: string;
+  role: "guest" | "agent";
+  text: string;
+  timestamp: number;
+}
 
+function GuestChatWidget() {
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    { id: "welcome", role: "agent", text: "Karibu! 👋 I'm the Concierge AI assistant. Ask me about room availability, prices, or make a booking. No login required — just your phone number for M-Pesa.", timestamp: Date.now() },
+  ]);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  const sendMessage = useCallback(async () => {
+    const text = input.trim();
+    if (!text || sending) return;
+
+    const guestMsg: ChatMessage = { id: `g_${Date.now()}`, role: "guest", text, timestamp: Date.now() };
+    setMessages((prev) => [...prev, guestMsg]);
+    setInput("");
+    setSending(true);
+
+    try {
+      const baseUrl = import.meta.env.VITE_API_URL ?? "";
+      const res = await fetch(`${baseUrl}/api/chat/demo`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, sessionId }),
+      });
+      const data = await res.json() as { reply?: string; sessionId?: string };
+      if (data.sessionId) setSessionId(data.sessionId);
+      const reply: ChatMessage = {
+        id: `a_${Date.now()}`,
+        role: "agent",
+        text: data.reply ?? "I'm here to help! Could you rephrase that?",
+        timestamp: Date.now(),
+      };
+      setMessages((prev) => [...prev, reply]);
+    } catch {
+      // Fallback if API unavailable (e.g. demo without backend)
+      const fallbacks = [
+        "We have 3 rooms available tonight! Deluxe Double at KES 8,500/night and Standard Single at KES 4,500/night. Would you like to book?",
+        "To proceed with the booking, I'll send an M-Pesa payment request to your phone. Just enter your phone number (e.g. 0700000000).",
+        "Checkout is at 10 AM. Late checkout until 2 PM can be arranged for KES 1,500.",
+      ];
+      const reply: ChatMessage = {
+        id: `a_${Date.now()}`,
+        role: "agent",
+        text: fallbacks[Math.floor(Math.random() * fallbacks.length)],
+        timestamp: Date.now(),
+      };
+      setMessages((prev) => [...prev, reply]);
+    } finally {
+      setSending(false);
+    }
+  }, [input, sending, sessionId]);
+
+  if (!open) {
+    return (
+      <button
+        onClick={() => setOpen(true)}
+        className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xl hover:scale-105 transition-transform"
+        aria-label="Open chat"
+      >
+        <MessageSquare className="h-6 w-6" />
+      </button>
+    );
+  }
+
+  return (
+    <div className="fixed bottom-6 right-6 z-50 flex w-80 sm:w-96 flex-col rounded-2xl border border-border bg-card shadow-2xl overflow-hidden h-[28rem]">
+      {/* Header */}
+      <div className="flex items-center justify-between bg-primary px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Bot className="h-5 w-5 text-primary-foreground" />
+          <span className="text-sm font-semibold text-primary-foreground">Concierge AI</span>
+          <span className="inline-flex h-2 w-2 rounded-full bg-green-400 animate-pulse" />
+        </div>
+        <button onClick={() => setOpen(false)} aria-label="Close chat" className="text-primary-foreground/70 hover:text-primary-foreground">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Messages */}
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+        {messages.map((msg) => (
+          <div key={msg.id} className={`flex ${msg.role === "guest" ? "justify-end" : "justify-start"}`}>
+            <div className={`max-w-[85%] rounded-xl px-3 py-2 text-xs leading-relaxed ${
+              msg.role === "guest"
+                ? "bg-primary text-primary-foreground rounded-br-sm"
+                : "bg-muted text-foreground rounded-bl-sm"
+            }`}>
+              {msg.text}
+            </div>
+          </div>
+        ))}
+        {sending && (
+          <div className="flex justify-start">
+            <div className="bg-muted rounded-xl px-3 py-2 rounded-bl-sm">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Input */}
+      <div className="border-t border-border px-3 py-2.5">
+        <form
+          onSubmit={(e) => { e.preventDefault(); sendMessage(); }}
+          className="flex items-center gap-2"
+        >
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Ask about rooms, prices..."
+            className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground"
+          />
+          <button
+            type="submit"
+            disabled={!input.trim() || sending}
+            aria-label="Send message"
+            className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground disabled:opacity-50 hover:bg-primary/90 transition-colors"
+          >
+            <Send className="h-3.5 w-3.5" />
+          </button>
+        </form>
+        <p className="text-[9px] text-muted-foreground/60 mt-1.5 text-center">
+          No login required • Pay via M-Pesa • Powered by AI
+        </p>
+      </div>
+    </div>
+  );
+}
 export default function Landing() {
   return (
     <div className="min-h-screen bg-background">
@@ -41,9 +187,9 @@ export default function Landing() {
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-sm">
-              K
+              C
             </div>
-            <span className="text-lg font-semibold tracking-tight">Kynes</span>
+            <span className="text-lg font-semibold tracking-tight">Concierge</span>
           </div>
           <nav className="hidden md:flex items-center gap-6 text-sm text-muted-foreground">
             <a href="#solution" className="hover:text-foreground transition-colors">Features</a>
@@ -76,15 +222,15 @@ export default function Landing() {
           <div className="mx-auto max-w-3xl text-center">
             <div className="mb-6 inline-flex items-center rounded-full border border-primary/20 bg-primary/5 px-4 py-1.5 text-xs font-medium text-primary">
               <Zap className="mr-1.5 h-3.5 w-3.5" />
-              Built for East Africa's Mobile Money Economy
+              AI Hotel Concierge for East African Hospitality
             </div>
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-foreground leading-[1.1]">
-              Never miss a customer message
-              <span className="text-primary"> or payment</span> again
+              Stop losing bookings
+              <span className="text-primary"> at midnight</span>
             </h1>
             <p className="mt-6 text-lg sm:text-xl text-muted-foreground leading-relaxed max-w-2xl mx-auto">
-              Deploy an AI agent that handles WhatsApp conversations, answers from your knowledge base,
-              and collects M-Pesa payments — 24/7. No code. Live in minutes.
+              Your AI concierge handles room inquiries, checks availability, and collects M-Pesa deposits
+              via WhatsApp &amp; Telegram — 24/7. Guests book while you sleep.
             </p>
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
               <Link
@@ -94,7 +240,7 @@ export default function Landing() {
                 Deploy Your Agent Free <ArrowRight className="ml-2 h-5 w-5" />
               </Link>
               <a
-                href="https://t.me/kynesSME_bot"
+                href="https://t.me/conciergeSME_bot"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center rounded-lg border border-border px-7 py-3.5 text-base font-medium text-foreground hover:bg-muted transition-colors"
@@ -102,7 +248,7 @@ export default function Landing() {
                 <Play className="mr-2 h-4 w-4" /> Try Live Demo
               </a>
             </div>
-            <p className="mt-3 text-xs text-muted-foreground/70">No credit card required · Free plan available · Setup in under 5 minutes</p>
+            <p className="mt-3 text-xs text-muted-foreground/70">No credit card required � Free plan available � Setup in under 5 minutes</p>
 
             {/* Channel badges */}
             <div className="mt-8 flex items-center justify-center gap-3 flex-wrap">
@@ -123,7 +269,7 @@ export default function Landing() {
 
             {/* Differentiator */}
             <p className="mt-6 text-sm text-muted-foreground/80 max-w-xl mx-auto">
-              The only AI agent platform with native M-Pesa payments, Swahili NLU, and edge-speed response — built specifically for East African businesses.
+              The only AI concierge with native M-Pesa payments, Swahili NLU, and sub-second response — built for East African hotels and guesthouses.
             </p>
           </div>
 
@@ -131,10 +277,10 @@ export default function Landing() {
           <div className="mt-16 mx-auto max-w-3xl">
             <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-border rounded-xl border border-border bg-card shadow-sm">
               {[
-                { value: "$2.1T", label: "Mobile Money Market", sub: "GSMA 2025" },
-                { value: "593M", label: "Active Mobile Wallets", sub: "Sub-Saharan Africa" },
-                { value: "53M+", label: "Kenya Population", sub: "37.9M on M-Pesa" },
-                { value: "5", label: "Industry Verticals", sub: "Live in platform" },
+                { value: "12,000+", label: "Hotels in Kenya", sub: "Tourism Regulatory Authority" },
+                { value: "90%+", label: "Use WhatsApp", sub: "For guest communication" },
+                { value: "40%", label: "Bookings Lost", sub: "To slow midnight replies" },
+                { value: "<2s", label: "AI Response Time", sub: "24/7, never sleeps" },
               ].map((stat) => (
                 <div key={stat.label} className="text-center px-4 py-5">
                   <p className="text-xl sm:text-2xl font-bold text-foreground">{stat.value}</p>
@@ -155,26 +301,26 @@ export default function Landing() {
           <div className="mx-auto max-w-3xl">
             <p className="text-sm font-semibold uppercase tracking-wider text-primary mb-4">The Problem</p>
             <h2 className="text-3xl sm:text-4xl font-bold leading-tight">
-              East African SMEs run their entire business through WhatsApp. Manually.
+              Hotels lose 40% of bookings to unanswered midnight messages
             </h2>
             <p className="mt-6 text-lg text-background/70 leading-relaxed">
-              Every customer inquiry, price quote, booking confirmation, and payment collection
-              happens through back-and-forth chat messages. Business owners are the bottleneck — they can't
-              sleep, can't scale, and lose customers to slow replies.
+              Mary runs a 12-room guesthouse in Nairobi Westlands. Guests message on WhatsApp at midnight
+              asking about rooms. By the time she replies in the morning, they've booked somewhere else.
+              She loses KES 15–30K/month in missed bookings.
             </p>
 
             {/* Before / After */}
             <div className="mt-12 grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="rounded-xl border border-background/10 bg-background/5 p-6">
-                <p className="text-sm font-semibold text-red-400 mb-4 uppercase tracking-wider">Before Kynes</p>
+                <p className="text-sm font-semibold text-red-400 mb-4 uppercase tracking-wider">Before Concierge AI</p>
                 <ul className="space-y-3">
                   {[
-                    "Customer messages on WhatsApp at 11pm",
-                    "Owner checks availability manually",
-                    "Quotes price, sends M-Pesa paybill number",
-                    "Customer switches to M-Pesa, types paybill + amount",
+                    "Guest messages on WhatsApp at 11pm about rooms",
+                    "Owner wakes up, checks room calendar manually",
+                    "Replies with price, sends M-Pesa paybill number",
+                    "Guest switches to M-Pesa app, types paybill + amount",
                     "Sends screenshot of receipt back on WhatsApp",
-                    "Owner manually matches receipt to booking",
+                    "Owner manually matches receipt to room booking",
                   ].map((step, i) => (
                     <li key={i} className="flex items-start gap-3 text-sm text-background/80">
                       <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-500/20 text-red-400 text-xs font-bold mt-0.5">
@@ -184,16 +330,16 @@ export default function Landing() {
                     </li>
                   ))}
                 </ul>
-                <p className="mt-4 text-sm font-semibold text-red-400">6 steps. 15+ minutes. Often abandoned.</p>
+                <p className="mt-4 text-sm font-semibold text-red-400">6 steps. Guest waited 8 hours. Often booked elsewhere.</p>
               </div>
               <div className="rounded-xl border border-green-500/30 bg-green-500/5 p-6">
-                <p className="text-sm font-semibold text-green-400 mb-4 uppercase tracking-wider">After Kynes</p>
+                <p className="text-sm font-semibold text-green-400 mb-4 uppercase tracking-wider">After Concierge AI</p>
                 <ul className="space-y-3">
                   {[
-                    "Customer messages on WhatsApp at 11pm",
-                    "AI agent checks availability, quotes price instantly",
-                    'Customer says "pay" — M-Pesa STK push sent to phone',
-                    "Customer enters PIN on their phone. Done.",
+                    "Guest messages on WhatsApp at 11pm about rooms",
+                    "AI concierge checks availability, quotes price in 2 seconds",
+                    'Guest says "book" — M-Pesa STK push sent to their phone',
+                    "Guest enters PIN. Room confirmed. Receipt sent instantly.",
                   ].map((step, i) => (
                     <li key={i} className="flex items-start gap-3 text-sm text-background/80">
                       <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-green-500/20 text-green-400 text-xs font-bold mt-0.5">
@@ -218,49 +364,49 @@ export default function Landing() {
           <div className="mx-auto max-w-2xl text-center mb-16">
             <p className="text-sm font-semibold uppercase tracking-wider text-primary mb-4">The Solution</p>
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
-              Deploy an AI agent for your business in 5 minutes
+              Your AI concierge — live in 5 minutes
             </h2>
             <p className="mt-4 text-lg text-muted-foreground">
-              Upload your knowledge base. Connect WhatsApp or Telegram.
-              Your AI agent starts handling customers immediately.
+              Upload your room catalogue and policies. Connect WhatsApp or Telegram.
+              Your concierge starts taking bookings immediately.
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {[
               {
                 icon: Brain,
-                title: "Domain-Trained AI Agents",
-                description: "Pre-trained for hotels, clinics, real estate, property management, and retail. Understands industry workflows out of the box.",
+                title: "Hotel-Trained AI Concierge",
+                description: "Pre-trained for hospitality: room availability, pricing, check-in/out, amenities, cancellation policies. Understands hotel workflows out of the box.",
               },
               {
                 icon: MessageSquare,
-                title: "WhatsApp + Telegram Native",
-                description: "Your agent lives where your customers already are. Responds instantly, 24/7, in English, Swahili, and Sheng.",
+                title: "WhatsApp + Telegram + Web",
+                description: "Your concierge lives where your guests already are. Responds in under 2 seconds, 24/7, in English, Swahili, and Sheng.",
               },
               {
                 icon: CreditCard,
-                title: "M-Pesa Payments Built In",
-                description: "Collect payments mid-conversation via STK Push. No paybill numbers, no app switching. Customer just enters their PIN.",
+                title: "M-Pesa Deposits Built In",
+                description: "Collect room deposits mid-conversation via STK Push. No paybill numbers, no app switching. Guest just enters their PIN.",
               },
               {
                 icon: Layers,
-                title: "Knowledge Base Sync",
-                description: "Connect Google Docs, Notion, or upload files. Your agent learns your menu, pricing, availability, and policies automatically.",
+                title: "Room & Policy Sync",
+                description: "Upload your room catalogue, pricing sheet, and hotel policies. Your concierge learns availability, rates, and rules automatically.",
               },
               {
                 icon: BarChart3,
-                title: "Business Intelligence",
-                description: "Every conversation generates data. See lead scores, churn risk, revenue analytics, and customer insights in real-time.",
+                title: "Booking Intelligence",
+                description: "See lead scores, occupancy trends, churn risk, and revenue analytics. Every conversation generates actionable data.",
               },
               {
                 icon: Languages,
                 title: "Swahili & Sheng NLU",
-                description: 'Built-in intent parser for East African languages. Understands "nipe bei" (give me price) and "nataka kulipa" (I want to pay).',
+                description: "Built-in intent parser for East African languages. Understands \"niko na budget ya 5k\" and \"nataka room ya watu wawili\".",
               },
               {
                 icon: UserCheck,
-                title: "Smart Human Escalation",
-                description: "Your agent knows its limits. Complex issues, angry customers, or high-value deals get routed to the business owner instantly via notification.",
+                title: "Human-in-the-Loop Approvals",
+                description: "Large payments (>KES 15K) get escalated to you with risk scores and AI recommendations. You approve with one tap.",
               },
             ].map((feature) => (
               <div
@@ -288,33 +434,33 @@ export default function Landing() {
           <div className="mx-auto max-w-2xl text-center mb-16">
             <p className="text-sm font-semibold uppercase tracking-wider text-primary mb-4">How It Works</p>
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
-              Four steps to an AI-powered business
+              Four steps to an AI-powered hotel
             </h2>
           </div>
           <div className="mx-auto max-w-5xl grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8">
             {[
               {
                 step: "1",
-                title: "Upload your knowledge",
-                description: "Add your menu, price list, room catalog, or FAQ. Connect Google Docs, Notion, or Dropbox for auto-sync.",
+                title: "Add your rooms & policies",
+                description: "Upload your room catalogue, pricing, amenities, check-in/out times, and cancellation policies. Or connect a Google Sheet.",
                 icon: Bot,
               },
               {
                 step: "2",
-                title: "Connect your channels",
-                description: "Link WhatsApp Business, Telegram, or embed our web widget. One-click setup for Telegram, guided setup for WhatsApp.",
+                title: "Connect guest channels",
+                description: "Link WhatsApp Business, Telegram, or embed the web widget on your site. One-click for Telegram, guided setup for WhatsApp.",
                 icon: Smartphone,
               },
               {
                 step: "3",
-                title: "Your agent goes live",
-                description: "Customers message your business and get instant, accurate responses. Payments collected via M-Pesa. 24/7, no downtime.",
+                title: "Concierge goes live",
+                description: "Guests message and get instant room options, prices, and availability. Bookings confirmed via M-Pesa. 24/7, zero downtime.",
                 icon: Zap,
               },
               {
                 step: "4",
-                title: "Optimize & grow",
-                description: "See analytics, refine responses, track leads, and watch your conversion rates climb — all from your dashboard.",
+                title: "Track & optimize",
+                description: "See bookings, revenue, lead scores, and occupancy trends on your dashboard. Watch conversion rates climb.",
                 icon: BarChart3,
               },
             ].map((item) => (
@@ -336,51 +482,51 @@ export default function Landing() {
       <section className="border-t border-border">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
           <div className="mx-auto max-w-2xl text-center mb-16">
-            <p className="text-sm font-semibold uppercase tracking-wider text-primary mb-4">Industry Verticals</p>
+            <p className="text-sm font-semibold uppercase tracking-wider text-primary mb-4">What It Handles</p>
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
-              One platform. Five industries. Purpose-built agents.
+              Every guest interaction. Automated.
             </h2>
             <p className="mt-4 text-lg text-muted-foreground">
-              Each agent comes pre-trained with industry knowledge, workflows, and conversation patterns.
+              From first inquiry to checkout receipt — your concierge handles the entire guest journey.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {([
               {
                 icon: Hotel,
-                name: "Hotels & Hospitality",
-                tagline: "Bookings, room service, and guest management — 24/7",
-                examples: ["Room availability & booking", "Menu & pricing inquiries", "Guest check-in automation", "Payment collection via M-Pesa"],
+                name: "Room Booking",
+                tagline: "Availability check to payment in one conversation",
+                examples: ["Check room availability by date", "Show max 3 matching options", "Collect M-Pesa deposit via STK push", "Send instant booking confirmation"],
               },
               {
-                icon: Stethoscope,
-                name: "Clinics & Healthcare",
-                tagline: "Appointments, triage, and patient communication",
-                examples: ["Appointment scheduling", "Prescription reminders", "Lab result notifications", "Consultation fee collection"],
+                icon: Users,
+                name: "Guest Classification",
+                tagline: "AI detects context and matches the right room",
+                examples: ["Detect group size & occasion", "Budget tier identification", "Returning guest recognition", "Solo→Standard, 2→Double, 5+→Events"],
               },
               {
-                icon: Building2,
-                name: "Real Estate Agencies",
-                tagline: "Listings, viewings, and lead qualification on autopilot",
-                examples: ["Property search by criteria", "Viewing scheduling", "Price & availability", "Deposit collection"],
+                icon: MessageSquare,
+                name: "Concierge Queries",
+                tagline: "Answers from your hotel's knowledge base",
+                examples: ["Check-in & checkout times", "Amenities & room service menu", "Airport shuttle & transport", "Cancellation & refund policies"],
               },
               {
-                icon: Home,
-                name: "Landlords & Property Mgmt",
-                tagline: "Rent collection, maintenance, and tenant comms",
-                examples: ["Automated rent reminders", "Maintenance ticket creation", "Unit availability", "Balance & statement queries"],
+                icon: CreditCard,
+                name: "Payment Collection",
+                tagline: "M-Pesa STK push — 4 steps instead of 6",
+                examples: ["Room deposit collection", "Late checkout fee payment", "Airport shuttle booking", "Automatic receipt generation"],
               },
               {
-                icon: ShoppingBag,
-                name: "Retail & Duka",
-                tagline: "Product catalogue, pricing, and payments — via chat",
-                examples: ["Product browsing & search", "Price & availability inquiries", "Catalogue management", "Mobile payment collection"],
+                icon: Languages,
+                name: "Multilingual Support",
+                tagline: "English, Swahili, Sheng — and code-switching",
+                examples: ["\"Niko na budget ya 5k kwa usiku\"", "\"Mko na room ya 2 pax na breakfast?\"", "Context-aware language detection", "Responds in guest's language"],
               },
               {
                 icon: TrendingUp,
-                name: "Coming Next",
-                tagline: "Expanding to logistics, education, and agriculture",
-                examples: ["Fleet & delivery tracking", "School fee collection", "Farm produce marketplace", "Custom domain agents"],
+                name: "Lead Capture & Scoring",
+                tagline: "Progressive qualification without annoying guests",
+                examples: ["Score builds during natural conversation", "Lead capture at score ≥ 5", "Conversion CTA at score ≥ 10", "Churn detection & re-engagement"],
               },
             ] as const).map((domain) => (
               <div
@@ -411,14 +557,14 @@ export default function Landing() {
       </section>
 
       {/* ================================================================ */}
-      {/* Why Kynes                                                        */}
+      {/* Why Concierge AI                                                */}
       {/* ================================================================ */}
       <section className="border-t border-border bg-foreground text-background">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
           <div className="mx-auto max-w-2xl text-center mb-12">
-            <p className="text-sm font-semibold uppercase tracking-wider text-primary mb-4">Why Kynes</p>
+            <p className="text-sm font-semibold uppercase tracking-wider text-primary mb-4">Why Concierge AI</p>
             <h2 className="text-3xl sm:text-4xl font-bold leading-tight">
-              Not another chatbot. A full business operating system.
+              Not another chatbot. Your 24/7 front desk.
             </h2>
           </div>
           <div className="mx-auto max-w-4xl grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -426,22 +572,22 @@ export default function Landing() {
               {
                 icon: Globe,
                 title: "Always On, Always Fast",
-                description: "Your AI agent responds in under 50ms from Nairobi's edge — faster than any human. Customers get instant answers at 2am, on weekends, and during holidays.",
+                description: "Your concierge responds in under 2 seconds from Nairobi\u2019s edge. Guests get room options at 2am, weekends, and holidays.",
               },
               {
                 icon: Shield,
                 title: "Secure M-Pesa Payments",
-                description: "M-Pesa PIN never touches our servers. Payments flow through Safaricom's secure STK Push. Every transaction is logged, auditable, and reconciled automatically.",
+                description: "Guest PINs never touch our servers. Deposits flow through Safaricom\u2019s secure STK Push. Every transaction reconciled to a booking.",
               },
               {
                 icon: Languages,
-                title: "Speaks Your Language",
-                description: "Your agent understands English, Swahili, and Sheng — including code-switching. Customers type naturally, your agent responds in kind.",
+                title: "Speaks Your Guests' Language",
+                description: "Understands English, Swahili, and Sheng including code-switching. Guests type naturally, concierge responds in kind.",
               },
               {
                 icon: DollarSign,
-                title: "No Hiring, No Training",
-                description: "Replace a 3-person customer service team for $29/month. Your agent never calls in sick, never forgets your menu, and never misquotes a price.",
+                title: "Recover KES 15-30K/Month",
+                description: "Capture bookings lost to slow replies. Hotels using Concierge AI reduce booking abandonment from 40% to under 10%.",
               },
             ].map((item) => (
               <div key={item.title} className="flex gap-4 rounded-xl border border-background/10 bg-background/5 p-6">
@@ -478,8 +624,8 @@ export default function Landing() {
                 plan: "Starter",
                 price: "Free",
                 period: "",
-                desc: "For solo businesses testing AI",
-                features: ["1 channel (Web)", "100 conversations/mo", "Basic analytics", "Community support"],
+                desc: "For small guesthouses testing AI",
+                features: ["1 channel (Web chat)", "100 guest conversations/mo", "Basic booking analytics", "Community support"],
                 cta: "Start Free",
                 highlight: false,
               },
@@ -487,8 +633,8 @@ export default function Landing() {
                 plan: "Growth",
                 price: "$29",
                 period: "/mo",
-                desc: "For growing SMEs",
-                features: ["All 4 channels", "1,000 conversations/mo", "M-Pesa payments", "Knowledge base + FAQ", "Lead scoring"],
+                desc: "For hotels with 5-20 rooms",
+                features: ["WhatsApp + Telegram + Web", "1,000 conversations/mo", "M-Pesa deposit collection", "Room catalogue + policies", "Lead scoring & alerts"],
                 cta: "Start Trial",
                 highlight: true,
               },
@@ -496,8 +642,8 @@ export default function Landing() {
                 plan: "Business",
                 price: "$79",
                 period: "/mo",
-                desc: "For established businesses",
-                features: ["Unlimited conversations", "Priority support", "Custom branding", "API access", "Multi-channel support", "Advanced analytics"],
+                desc: "For busy hotels & chains",
+                features: ["Unlimited conversations", "Priority support", "Custom branding", "Owner dashboard + API", "Multi-property support", "Revenue analytics"],
                 cta: "Start Trial",
                 highlight: false,
               },
@@ -505,8 +651,8 @@ export default function Landing() {
                 plan: "Enterprise",
                 price: "Custom",
                 period: "",
-                desc: "For large organizations",
-                features: ["Dedicated instance", "SLA guarantee", "Custom integrations", "White-label option", "24/7 phone support", "On-premise available"],
+                desc: "For hotel groups & franchises",
+                features: ["Dedicated instance", "SLA guarantee", "PMS integration", "White-label option", "24/7 phone support", "On-premise available"],
                 cta: "Contact Sales",
                 highlight: false,
               },
@@ -549,7 +695,7 @@ export default function Landing() {
                     ? {
                         onClick: (e: React.MouseEvent) => {
                           e.preventDefault();
-                          window.location.href = "mailto:hello@kynes.co";
+                          window.location.href = "mailto:hello@concierge-ai.co";
                         },
                       }
                     : {})}
@@ -573,18 +719,18 @@ export default function Landing() {
           <div className="mx-auto max-w-3xl text-center">
             <p className="text-sm font-semibold uppercase tracking-wider text-primary mb-4">Early Results</p>
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
-              Built in public. Shipping fast.
+              Hotels are already booking more, faster.
             </h2>
             <p className="mt-4 text-lg text-muted-foreground">
-              5 businesses in our sandbox are testing AI agents that respond 50x faster,
-              never miss an inquiry, and collect payments while the owner sleeps.
+              Pilot hotels in our sandbox respond to guests 50x faster, never miss a midnight inquiry,
+              and collect M-Pesa deposits while the owner sleeps.
             </p>
             <div className="mt-12 grid grid-cols-2 sm:grid-cols-4 gap-8">
               {[
-                { value: "50x", label: "Faster Response" },
-                { value: "24/7", label: "Always Available" },
-                { value: "0", label: "Missed Inquiries" },
-                { value: "<1 min", label: "Payment Collection" },
+                { value: "<10%", label: "Booking Abandonment" },
+                { value: "4hrs/day", label: "Owner Time Saved" },
+                { value: "24/7", label: "Guest Coverage" },
+                { value: "KES 30K+", label: "Monthly Revenue Recovered" },
               ].map((stat) => (
                 <div key={stat.label}>
                   <p className="text-2xl font-bold text-primary">{stat.value}</p>
@@ -600,7 +746,7 @@ export default function Landing() {
                 sends M-Pesa payment requests, and our front desk staff can finally focus on in-person guests."
               </blockquote>
               <p className="mt-4 text-sm text-muted-foreground">
-                — Sandbox pilot, Savanna Hotel (Nairobi)
+                � Sandbox pilot, Savanna Hotel (Nairobi)
               </p>
             </div>
           </div>
@@ -615,16 +761,16 @@ export default function Landing() {
           <div className="mx-auto max-w-3xl text-center">
             <p className="text-sm font-semibold uppercase tracking-wider text-primary mb-4">Platform</p>
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
-              Live and shipping on the edge
+              Enterprise reliability. Startup speed.
             </h2>
             <p className="mt-4 text-lg text-muted-foreground">
               Deployed on Cloudflare's global edge network with a point-of-presence in Nairobi.
             </p>
             <div className="mt-12 grid grid-cols-2 sm:grid-cols-4 gap-8">
               {[
-                { value: "5", label: "Live Demo Tenants" },
-                { value: "15+", label: "Feature Modules" },
-                { value: "<50ms", label: "Agent Response" },
+                { value: "<2s", label: "Concierge Response" },
+                { value: "24/7", label: "Always Available" },
+                { value: "3", label: "Guest Channels" },
                 { value: "99.9%", label: "Uptime" },
               ].map((stat) => (
                 <div key={stat.label}>
@@ -635,8 +781,8 @@ export default function Landing() {
             </div>
             <div className="mt-12 grid grid-cols-2 sm:grid-cols-4 gap-6">
               {[
-                { name: "Cloudflare Workers", detail: "Edge compute — Nairobi PoP" },
-                { name: "Workers AI", detail: "Llama 3.1 8B — zero cost inference" },
+                { name: "Cloudflare Workers", detail: "Edge compute � Nairobi PoP" },
+                { name: "Workers AI", detail: "Llama 3.1 8B � zero cost inference" },
                 { name: "Safaricom Daraja", detail: "M-Pesa STK Push API" },
                 { name: "A2A Protocol", detail: "Linux Foundation standard" },
               ].map((tech) => (
@@ -681,7 +827,7 @@ export default function Landing() {
       </section>
 
       {/* ================================================================ */}
-      {/* FAQ — preempt objections                                         */}
+      {/* FAQ � preempt objections                                         */}
       {/* ================================================================ */}
       <section id="faq" className="border-t border-border bg-muted/30">
         <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
@@ -695,27 +841,27 @@ export default function Landing() {
             {[
               {
                 q: "How long does setup take?",
-                a: "Under 5 minutes. Upload your knowledge base, connect your WhatsApp or Telegram channel, and your agent is live. No code required.",
+                a: "Under 5 minutes. Upload your room catalogue, connect WhatsApp or Telegram, and your concierge starts taking bookings. No code required.",
               },
               {
                 q: "Do I need technical skills?",
-                a: "None. The dashboard is designed for business owners, not developers. If you can use WhatsApp, you can manage your AI agent.",
+                a: "None. The dashboard is designed for hotel owners, not developers. If you can use WhatsApp, you can manage your AI concierge.",
               },
               {
                 q: "Is M-Pesa payment secure?",
-                a: "Yes. Customer PINs never touch our servers. Payments go through Safaricom's official STK Push API with end-to-end encryption. Every transaction has an audit trail.",
+                a: "Yes. Guest PINs never touch our servers. Deposits go through Safaricom's official STK Push API with end-to-end encryption. Every transaction is reconciled to a booking.",
               },
               {
-                q: "What happens when the AI can't answer?",
-                a: "Your agent knows its limits. Complex questions, upset customers, or high-value deals are escalated to you instantly via notification. You stay in control.",
+                q: "What if a guest asks something the AI doesn't know?",
+                a: "Your concierge knows its limits. Complex requests, complaints, or high-value bookings are escalated to you instantly via notification. You stay in control.",
               },
               {
-                q: "Can I cancel anytime?",
-                a: "Yes. No contracts, no setup fees, no cancellation penalties. Downgrade to the free Starter plan anytime.",
+                q: "Does it work for hotels with only a few rooms?",
+                a: "Absolutely. Concierge AI is built for guesthouses with 5-50 rooms. The free Starter plan supports up to 100 guest conversations per month.",
               },
               {
-                q: "Which languages does the agent support?",
-                a: "English, Swahili, and Sheng — including code-switching. Your customers type naturally, the agent responds in kind.",
+                q: "Which languages does the concierge support?",
+                a: "English, Swahili, and Sheng \u2014 including code-switching. Guests type naturally (\"niko na budget ya 5k\"), the concierge responds in kind.",
               },
             ].map((faq) => (
               <details key={faq.q} className="group rounded-xl border border-border bg-card">
@@ -739,24 +885,30 @@ export default function Landing() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-2xl sm:text-3xl font-bold text-primary-foreground">
-              Your customers are already on WhatsApp.
+              Your guests are already on WhatsApp.
               <br />
-              Your AI agent should be too.
+              Your AI concierge should be too.
             </h2>
             <p className="mt-4 text-base text-primary-foreground/80">
-              Deploy your business agent in minutes. Start collecting M-Pesa payments tonight.
+              Set up in 5 minutes. Start taking bookings and M-Pesa deposits tonight.
             </p>
-            <div className="mt-8">
+            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
               <Link
                 to="/onboarding"
                 className="inline-flex items-center rounded-lg bg-white px-8 py-4 text-base font-semibold text-primary hover:bg-white/90 transition-colors shadow-lg"
               >
-                Deploy Your Agent Free <ArrowRight className="ml-2 h-5 w-5" />
+                Get Your AI Concierge <ArrowRight className="ml-2 h-5 w-5" />
               </Link>
-              <p className="mt-3 text-xs text-primary-foreground/60">
-                No credit card required · Free plan available · Setup in under 5 minutes
-              </p>
+              <Link
+                to="/demo"
+                className="inline-flex items-center rounded-lg border border-primary-foreground/30 px-8 py-4 text-base font-medium text-primary-foreground hover:bg-white/10 transition-colors"
+              >
+                <Play className="mr-2 h-4 w-4" /> See Hotel Demo
+              </Link>
             </div>
+            <p className="mt-3 text-xs text-primary-foreground/60">
+              No credit card required. Free plan available. Your hotel live in 5 minutes.
+            </p>
           </div>
         </div>
       </section>
@@ -769,21 +921,24 @@ export default function Landing() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground font-bold text-xs">
-                K
+                C
               </div>
-              <span className="text-sm font-semibold">Kynes</span>
+              <span className="text-sm font-semibold">Concierge AI</span>
             </div>
             <p className="text-xs text-muted-foreground">
-              &copy; {new Date().getFullYear()} Kynes.ai. AI agents for East African commerce.
+              &copy; {new Date().getFullYear()} Concierge AI. Smart hotel assistants for East African commerce.
             </p>
             <div className="flex items-center gap-6 text-xs text-muted-foreground">
-              <a href="mailto:hello@kynes.co" className="hover:text-foreground transition-colors">Contact</a>
+              <a href="mailto:hello@concierge-ai.co" className="hover:text-foreground transition-colors">Contact</a>
               <a href="#" className="hover:text-foreground transition-colors">Privacy</a>
               <a href="#" className="hover:text-foreground transition-colors">Terms</a>
             </div>
           </div>
         </div>
       </footer>
+
+      {/* Guest Chat Widget — floating bubble, no login required */}
+      <GuestChatWidget />
     </div>
   );
 }

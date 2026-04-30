@@ -1,5 +1,5 @@
 // =============================================================================
-// Kynes — Admin Chat Widget
+// Concierge AI — Admin Chat Widget
 // =============================================================================
 // Floating chat panel for business owners to test their AI assistant.
 // Uses POST /api/chat/:tenantSlug to send messages and get responses.
@@ -88,7 +88,7 @@ export function AdminChatWidget() {
     expanded: false,
   });
   const [input, setInput] = useState("");
-  const [assistantName, setAssistantName] = useState("Kynes Assistant");
+  const [assistantName, setAssistantName] = useState("Concierge AI");
   const [initialized, setInitialized] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -358,7 +358,7 @@ export function AdminChatWidget() {
           </Button>
         </form>
         <p className="text-[10px] text-muted-foreground text-center mt-1.5">
-          Testing as {tenant?.name ?? "your business"} • Powered by Kynes AI
+          Testing as {tenant?.name ?? "your business"} • Powered by Concierge AI
         </p>
       </div>
     </div>

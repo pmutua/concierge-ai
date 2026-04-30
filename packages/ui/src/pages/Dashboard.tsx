@@ -16,10 +16,23 @@ import { CardSkeleton } from "@/components/ui/skeleton";
 import { formatKES, formatKESShort } from "@/lib/utils";
 import { useTenantStore } from "@/stores/tenant";
 import { useDashboardData } from "@/hooks/use-tenant-data";
+import { useSSE } from "@/hooks/use-sse";
+import { useCallback, useRef } from "react";
 
 export default function Dashboard() {
   const stats = useTenantStore((s) => s.stats);
   const { loading, refetch } = useDashboardData();
+
+  // Auto-refresh on booking/payment events via SSE
+  const lastRefetch = useRef(0);
+  const handleSSEEvent = useCallback(() => {
+    // Debounce: at most once per 5s
+    if (Date.now() - lastRefetch.current > 5000) {
+      lastRefetch.current = Date.now();
+      refetch();
+    }
+  }, [refetch]);
+  useSSE({ onEvent: handleSSEEvent });
 
   return (
     <div className="space-y-6">

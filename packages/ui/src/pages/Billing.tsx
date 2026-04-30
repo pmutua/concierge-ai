@@ -57,13 +57,41 @@ export default function Billing() {
     setConfirmTier(null);
     setUpgradingTier(tier);
     try {
-      const { plan } = await api.upgradePlan(tenant.id, tier);
-      setTenant({ ...tenant, plan: plan as PlanTier });
-      toast("success", `Upgraded to ${tier} plan`);
+      // Initialize Paystack transaction via backend
+      const { accessCode, authorizationUrl, reference } = await api.initializeBilling(tenant.id, tier);
+
+      // Try Paystack inline popup, fall back to redirect
+      try {
+        const PaystackPop = (await import("@paystack/inline-js")).default;
+        const popup = new PaystackPop();
+        popup.resumeTransaction(accessCode, {
+          onSuccess: async () => {
+            try {
+              const verified = await api.verifyBilling(tenant.id, reference);
+              if (verified.status === "success" && verified.plan) {
+                setTenant({ ...tenant, plan: verified.plan as PlanTier });
+                toast("success", `Payment verified! Upgraded to ${verified.plan}`);
+              } else {
+                toast("error", "Payment pending verification — check back shortly");
+              }
+            } catch {
+              toast("error", "Could not verify payment — contact support");
+            } finally {
+              setUpgradingTier(null);
+            }
+          },
+          onCancel: () => {
+            toast("error", "Payment cancelled");
+            setUpgradingTier(null);
+          },
+        });
+      } catch {
+        // If popup fails (e.g. blocked), redirect
+        window.location.href = authorizationUrl;
+      }
     } catch (e) {
-      console.error("Upgrade failed", e);
-      toast("error", "Upgrade failed. Please try again.");
-    } finally {
+      console.error("Billing initialization failed", e);
+      toast("error", "Payment initialization failed. Please try again.");
       setUpgradingTier(null);
     }
   };
@@ -113,7 +141,7 @@ export default function Billing() {
                   </Button>
                 ) : plan.tier === "enterprise" ? (
                   <Button variant="outline" className="w-full" asChild>
-                    <a href="mailto:sales@kynes.co?subject=Enterprise%20Plan%20Inquiry">
+                    <a href="mailto:sales@concierge-ai.co?subject=Enterprise%20Plan%20Inquiry">
                       Contact Sales
                     </a>
                   </Button>

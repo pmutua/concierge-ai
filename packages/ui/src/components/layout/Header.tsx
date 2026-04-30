@@ -30,7 +30,7 @@ function pageTitle(pathname: string): string {
   for (const [prefix, title] of Object.entries(titles)) {
     if (pathname.startsWith(prefix)) return title;
   }
-  return "Kynes";
+  return "Concierge AI";
 }
 
 export function Header() {

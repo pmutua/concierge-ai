@@ -35,6 +35,7 @@ import type { PlanTier, DomainType } from "@/lib/types";
 import { DOMAIN_OPTIONS } from "@/lib/types";
 import { api } from "@/api/client";
 import { useAuthStore } from "@/stores/auth";
+import { useToast } from "@/components/ui/toast";
 
 // ---------------------------------------------------------------------------
 // Step definitions — per product spec
@@ -90,6 +91,7 @@ export default function Onboarding() {
   const navigate = useNavigate();
   const setUser = useAuthStore((s) => s.setUser);
   const setTenant = useAuthStore((s) => s.setTenant);
+  const { toast } = useToast();
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<OnboardingForm>(initialForm);
   const [deploying, setDeploying] = useState(false);
@@ -122,6 +124,7 @@ export default function Onboarding() {
       navigate("/dashboard");
     } catch (err) {
       console.error("Onboarding failed", err);
+      toast("error", "Deployment failed. Please try again.");
     } finally {
       setDeploying(false);
     }
@@ -132,9 +135,9 @@ export default function Onboarding() {
       <header className="flex items-center justify-between px-6 h-16 bg-background border-b border-border">
         <div className="flex items-center gap-3">
           <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary text-primary-foreground font-bold text-sm">
-            K
+            C
           </div>
-          <span className="text-lg font-semibold">Kynes Setup</span>
+          <span className="text-lg font-semibold">Concierge Setup</span>
         </div>
         <div className="flex items-center gap-2">
           <div className="hidden sm:flex items-center gap-1 text-xs text-muted-foreground">

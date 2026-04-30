@@ -1,21 +1,17 @@
 // =============================================================================
-// Kynes — Type Definitions
+// Concierge AI — Type Definitions
 // =============================================================================
-// AI Business Assistant + M-Pesa Payments for East African SMEs.
+// Smart Hotel Assistant + M-Pesa Payments for East African SMEs.
 // =============================================================================
 
 // ---------------------------------------------------------------------------
 // Domain Type
 // ---------------------------------------------------------------------------
 
-export type DomainType = "hotel" | "clinic" | "real_estate" | "landlord" | "retail";
+export type DomainType = "hotel";
 
 export const DOMAIN_OPTIONS: { id: DomainType; label: string; description: string }[] = [
   { id: "hotel", label: "Hotel & Short-Stay Rental", description: "Room bookings, availability, deposit collection" },
-  { id: "clinic", label: "Clinic & Private Practice", description: "Appointments, consultations, patient queries" },
-  { id: "real_estate", label: "Real Estate Agent", description: "Property listings, viewings, deposits" },
-  { id: "landlord", label: "Landlord / Property Manager", description: "Rent collection, reminders, maintenance" },
-  { id: "retail", label: "Retail & WhatsApp Shop", description: "Product catalog, orders, delivery" },
 ];
 
 // ---------------------------------------------------------------------------
@@ -43,7 +39,19 @@ export type ChannelType = "whatsapp" | "telegram" | "sms" | "web";
 export type PlanTier = "starter" | "growth" | "business" | "enterprise";
 
 /** User roles */
-export type UserRole = "owner" | "admin";
+export type UserRole =
+  | "platform_admin"
+  | "platform_ops"
+  | "platform_support"
+  | "platform_compliance"
+  | "tenant_owner"
+  | "tenant_admin"
+  | "tenant_manager"
+  | "tenant_member"
+  | "tenant_viewer"
+  // Legacy roles (still returned by some endpoints)
+  | "owner"
+  | "admin";
 
 // ---------------------------------------------------------------------------
 // Tenant
@@ -69,6 +77,10 @@ export interface TenantSettings {
   maxAutoPayment: number;       // KES
   welcomeMessage: string;
   brandColor: string;
+  // Paystack guest payment config (owner enters their own keys)
+  paystackEnabled?: boolean;
+  paystackSecretKey?: string;
+  paystackPublicKey?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -210,6 +222,27 @@ export interface Transaction {
   description: string;
   initiatedAt: string;
   completedAt?: string;
+  reconciliationStatus?: "pending" | "matched" | "disputed";
+  reconciledBookingId?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Reconciliation
+// ---------------------------------------------------------------------------
+
+export interface ReconciliationSummary {
+  stats: { reconciliation_status: string; count: number }[];
+  openDisputes: number;
+}
+
+export interface ReconciliationDispute {
+  id: string;
+  transaction_id: string;
+  dispute_type: string;
+  amount: number;
+  currency: string;
+  status: "open" | "resolved" | "escalated";
+  created_at: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -291,92 +324,55 @@ export interface LeadPipeline {
 }
 
 // ---------------------------------------------------------------------------
-// Property (Real Estate Domain)
+// Workflows
 // ---------------------------------------------------------------------------
 
-export type PropertyType = "apartment" | "house" | "studio" | "bedsitter" | "land" | "commercial" | "townhouse";
-export type ListingType = "rent" | "sale";
-export type PropertyAvailability = "available" | "reserved" | "rented" | "sold";
-
-export interface Property {
+export interface WorkflowItem {
   id: string;
   tenantId: string;
-  title: string;
-  description: string | null;
-  propertyType: PropertyType;
-  listingType: ListingType;
-  bedrooms: number;
-  bathrooms: number;
-  price: number;
-  currency: string;
-  locationName: string;
-  locationArea: string | null;
-  amenities: string[];
-  images: string[];
-  agentPhone: string | null;
-  featured: boolean;
-  availability: PropertyAvailability;
-  createdAt: string;
+  subscriberId: string;
+  subscriberName: string;
+  subAgentId: string;
+  subAgentName: string;
+  status: "active" | "completed" | "failed" | "waiting_approval";
+  steps: WorkflowStepItem[];
+  startedAt: string;
   updatedAt: string;
+  completedAt?: string;
+}
+
+export interface WorkflowStepItem {
+  id: string;
+  label: string;
+  status: "pending" | "active" | "completed" | "failed" | "waiting_approval";
+  detail?: string;
+  timestamp?: number;
 }
 
 // ---------------------------------------------------------------------------
-// Property Viewing (Real Estate Domain)
+// Approvals
 // ---------------------------------------------------------------------------
 
-export type ViewingStatus = "scheduled" | "confirmed" | "completed" | "cancelled" | "no_show";
-
-export interface PropertyViewing {
+export interface ApprovalItem {
   id: string;
   tenantId: string;
-  propertyId: string;
-  subscriberId: string;
-  subscriberPhone: string | null;
-  subscriberName: string | null;
-  viewingDate: string;
-  viewingTime: string;
-  status: ViewingStatus;
-  agentNotes: string | null;
-  createdAt: string;
-}
-
-// ---------------------------------------------------------------------------
-// Tenant Unit (Landlord Domain)
-// ---------------------------------------------------------------------------
-
-export type UnitStatus = "active" | "vacating" | "vacant";
-
-export interface TenantUnit {
-  id: string;
-  tenantId: string;
-  unitNumber: string;
-  customerId: string | null;
-  monthlyRent: number;
-  securityDeposit: number;
-  leaseStart: string | null;
-  leaseEnd: string | null;
-  reminderDay: number;
-  status: UnitStatus;
-}
-
-// ---------------------------------------------------------------------------
-// Maintenance Ticket (Landlord Domain)
-// ---------------------------------------------------------------------------
-
-export type TicketStatus = "open" | "in_progress" | "resolved" | "closed";
-export type TicketCategory = "plumbing" | "electrical" | "structural" | "pest" | "appliance" | "other";
-export type TicketPriority = "low" | "medium" | "high" | "emergency";
-
-export interface MaintenanceTicket {
-  id: string;
-  tenantId: string;
-  unitId: string;
-  subscriberId: string;
-  subscriberPhone: string | null;
-  category: TicketCategory;
+  type: "payment" | "refund" | "escalation" | "override";
+  title: string;
   description: string;
-  priority: TicketPriority;
-  status: TicketStatus;
-  resolvedAt: string | null;
+  guestName: string;
+  guestPhone: string;
+  amount?: number;
+  riskLevel: "low" | "medium" | "high";
+  status: "pending" | "approved" | "rejected";
+  aiRecommendation?: string;
   createdAt: string;
+  decidedAt?: string;
+  decidedBy?: string;
+}
+
+export interface ApprovalStats {
+  pending: number;
+  approvedToday: number;
+  rejectedToday: number;
+  avgResponseTime: string;
 }

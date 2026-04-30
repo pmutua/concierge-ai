@@ -19,9 +19,12 @@ const Settings = lazy(() => import("@/pages/Settings"));
 const Onboarding = lazy(() => import("@/pages/Onboarding"));
 const Login = lazy(() => import("@/pages/Login"));
 const Landing = lazy(() => import("@/pages/Landing"));
-const Properties = lazy(() => import("@/pages/Properties"));
-const Viewings = lazy(() => import("@/pages/Viewings"));
-const Units = lazy(() => import("@/pages/Units"));
+const LiveActivity = lazy(() => import("@/pages/LiveActivity"));
+const AgentChat = lazy(() => import("@/pages/AgentChat"));
+const Workflows = lazy(() => import("@/pages/Workflows"));
+const Approvals = lazy(() => import("@/pages/Approvals"));
+const HotelDemo = lazy(() => import("@/pages/HotelDemo"));
+
 
 // ---------------------------------------------------------------------------
 // Loading fallback
@@ -48,6 +51,7 @@ export function App() {
       <Routes>
         {/* Public routes */}
         <Route path="/" element={<Landing />} />
+        <Route path="/demo" element={<HotelDemo />} />
         <Route path="/login" element={<Login />} />
         <Route path="/onboarding" element={<Onboarding />} />
 
@@ -63,10 +67,11 @@ export function App() {
           <Route path="/leads" element={<Leads />} />
           <Route path="/billing" element={<Billing />} />
           <Route path="/settings" element={<Settings />} />
-          {/* Domain-specific routes */}
-          <Route path="/properties" element={<Properties />} />
-          <Route path="/viewings" element={<Viewings />} />
-          <Route path="/units" element={<Units />} />
+          <Route path="/live" element={<LiveActivity />} />
+          <Route path="/agent" element={<AgentChat />} />
+          <Route path="/workflows" element={<Workflows />} />
+          <Route path="/approvals" element={<Approvals />} />
+
         </Route>
 
         {/* Catch-all redirect */}

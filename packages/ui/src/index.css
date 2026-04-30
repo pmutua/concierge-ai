@@ -1,11 +1,11 @@
 @import "tailwindcss";
 
 /* ============================================================
-   Kynes MAP — Design Tokens
+   Concierge AI — Design Tokens
    ============================================================ */
 
 @theme {
-  /* Primary — Kynes brand */
+  /* Primary — Concierge brand */
   --color-primary: #2563EB;
   --color-primary-foreground: #FFFFFF;
   --color-primary-dark: #1D4ED8;

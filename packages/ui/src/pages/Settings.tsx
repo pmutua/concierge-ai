@@ -1,4 +1,4 @@
-import { Save, Globe, Palette, Bell, Bot } from "lucide-react";
+import { Save, Globe, Palette, Bell, Bot, CreditCard } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -53,6 +53,10 @@ export default function Settings() {
     weeklySummary: true,
   });
 
+  // Paystack guest payments
+  const [paystackEnabled, setPaystackEnabled] = useState(false);
+  const [paystackPublicKey, setPaystackPublicKey] = useState("");
+
   useEffect(() => {
     if (!tenant) return;
     setBizName(tenant.name);
@@ -67,6 +71,8 @@ export default function Settings() {
       setEscalationThreshold(s.escalationThreshold);
       setMaxAutoPayment(s.maxAutoPayment);
       setBrandColor(s.brandColor);
+      if (s.paystackEnabled !== undefined) setPaystackEnabled(s.paystackEnabled);
+      if (s.paystackPublicKey) setPaystackPublicKey(s.paystackPublicKey);
       if ((s as unknown as Record<string, unknown>).notifications) {
         setNotifPrefs((s as unknown as Record<string, unknown>).notifications as Record<string, boolean>);
       }
@@ -107,6 +113,17 @@ export default function Settings() {
     } catch { toast("error", "Failed to save notification preferences"); }
   };
 
+  const savePaystackConfig = async () => {
+    if (!tenant) return;
+    try {
+      await api.updateTenantSettings(tenant.id, {
+        paystackEnabled,
+        paystackPublicKey,
+      } as Partial<TenantSettings>);
+      toast("success", "Paystack settings saved — guests can now pay by card");
+    } catch { toast("error", "Failed to save Paystack settings"); }
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -120,6 +137,7 @@ export default function Settings() {
         <TabsList>
           <TabsTrigger value="business">Business</TabsTrigger>
           <TabsTrigger value="assistant">Assistant</TabsTrigger>
+          <TabsTrigger value="payments">Payments</TabsTrigger>
           <TabsTrigger value="branding">Branding</TabsTrigger>
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
         </TabsList>
@@ -215,6 +233,46 @@ export default function Settings() {
           </Card>
         </TabsContent>
 
+        {/* Payments (Paystack for guest room payments) */}
+        <TabsContent value="payments" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <CreditCard className="h-4 w-4 text-muted-foreground" />
+                Guest Payment Options (Paystack)
+              </CardTitle>
+              <CardDescription>
+                Enable card/M-Pesa payments for guests booking rooms. Enter your Paystack keys from{" "}
+                <a href="https://dashboard.paystack.com/#/settings/developers" target="_blank" rel="noopener noreferrer" className="underline text-primary">
+                  dashboard.paystack.com
+                </a>
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-sm font-medium">Enable Paystack for guests</span>
+                  <p className="text-[10px] text-muted-foreground">Guests can pay by card or M-Pesa collections in addition to direct M-Pesa STK push</p>
+                </div>
+                <Switch checked={paystackEnabled} onCheckedChange={setPaystackEnabled} />
+              </div>
+              {paystackEnabled && (
+                <div className="grid grid-cols-1 gap-4 pt-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="psPublicKey">Public Key</Label>
+                    <Input id="psPublicKey" placeholder="pk_test_..." value={paystackPublicKey} onChange={(e) => setPaystackPublicKey(e.target.value)} />
+                    <p className="text-[10px] text-muted-foreground">Used in the guest checkout popup (safe to expose)</p>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Secret key is managed securely on the server and never sent to the browser.</p>
+                </div>
+              )}
+              <Button onClick={savePaystackConfig}>
+                <Save className="h-4 w-4 mr-2" /> Save Payment Settings
+              </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
         {/* Branding */}
         <TabsContent value="branding" className="mt-4">
           <Card>
@@ -229,7 +287,7 @@ export default function Settings() {
                 <Label htmlFor="brandColor">Brand Color</Label>
                 <div className="flex items-center gap-2">
                   <Input id="brandColor" value={brandColor} onChange={(e) => setBrandColor(e.target.value)} className="flex-1 max-w-xs" />
-                  <div className="h-10 w-10 rounded-md border border-border" style={{ backgroundColor: brandColor }} />
+                  <div className="h-10 w-10 rounded-md border border-border" style={{ backgroundColor: brandColor }} aria-label="Brand color preview" role="img" />
                 </div>
               </div>
               <Button onClick={saveAssistantConfig}>

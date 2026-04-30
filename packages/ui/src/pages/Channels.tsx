@@ -33,12 +33,13 @@ import {
 } from "@/components/ui/dialog";
 import { useAuthStore } from "@/stores/auth";
 import { useApi } from "@/hooks/use-api";
+import { useToast } from "@/components/ui/toast";
 import { api } from "@/api/client";
 import { timeAgo, cn } from "@/lib/utils";
 import type { ChannelConfig, ChannelType } from "@/lib/types";
 
-const TELEGRAM_BOT = "kynesSME_bot";
-const WORKER_URL = "https://kynes-map.pmutua.workers.dev";
+const TELEGRAM_BOT = "conciergeSME_bot";
+const WORKER_URL = "https://concierge-ai.pmutua.workers.dev";
 
 const channelMeta: Record<ChannelType, { label: string; color: string; icon: string }> = {
   whatsapp: { label: "WhatsApp", color: "text-mpesa", icon: "📱" },
@@ -53,6 +54,7 @@ const channelMeta: Record<ChannelType, { label: string; color: string; icon: str
  */
 export default function Channels() {
   const tenant = useAuthStore((s) => s.tenant);
+  const { toast } = useToast();
   const { data, refetch } = useApi(
     tenant ? () => api.listChannels(tenant.id) : null,
     [tenant?.id],
@@ -95,6 +97,7 @@ export default function Channels() {
       setNewIdentifier("");
     } catch (e) {
       console.error(e);
+      toast("error", "Failed to add channel");
     } finally {
       setSaving(false);
     }
@@ -108,6 +111,7 @@ export default function Channels() {
       refetch();
     } catch (e) {
       console.error(e);
+      toast("error", "Failed to update channel");
     }
   };
 
@@ -196,7 +200,7 @@ export default function Channels() {
                     <>
                       <p className="font-medium">Telegram Setup</p>
                       <p className="text-muted-foreground">
-                        Your business uses the shared Kynes bot <code className="bg-muted px-1 rounded">@{TELEGRAM_BOT}</code>.
+                        Your business uses the shared Concierge bot <code className="bg-muted px-1 rounded">@{TELEGRAM_BOT}</code>.
                         Subscribers connect via your unique deep link. No extra bot setup needed.
                       </p>
                       {tenantSlug && (

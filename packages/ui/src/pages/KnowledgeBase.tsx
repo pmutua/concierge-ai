@@ -20,6 +20,7 @@ import {
   Clock,
   Globe,
   Loader2,
+  FileUp,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -44,11 +45,15 @@ import {
 } from "@/components/ui/dialog";
 import { useAuthStore } from "@/stores/auth";
 import { useTenantStore } from "@/stores/tenant";
+import { useToast } from "@/components/ui/toast";
 import { api } from "@/api/client";
 import { formatDate } from "@/lib/utils";
 import type { FAQEntry, KBDocument, KBDocumentCategory, DomainType, KBConnector, ConnectorProvider, ProviderMeta, SyncFrequency } from "@/lib/types";
 
 const PAGE_SIZE = 20;
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+const ALLOWED_EXTENSIONS = [".pdf", ".csv", ".xlsx", ".txt", ".docx"];
+const SEARCH_DEBOUNCE_MS = 400;
 
 // ---------------------------------------------------------------------------
 // Category metadata — drives the UI labels, icons, and examples
@@ -84,13 +89,17 @@ const categoryMeta: Record<
   },
 };
 
-// Domain-specific KB field labels for the hint component
-const DOMAIN_KB_FIELDS: Record<DomainType, string[]> = {
-  hotel: ["Room types", "Room prices", "Availability", "Deposit %", "Check-in/out times", "Amenities", "Cancellation policy", "Airport pickup info", "Paybill/Till"],
-  clinic: ["Services offered", "Consultation fees", "Doctors list", "Availability schedule", "Location/directions", "Cancellation policy", "Emergency contact", "Paybill/Till"],
-  real_estate: ["Property listings", "Descriptions", "Viewing fee", "Holding deposit", "Agent availability", "Neighborhoods", "Mortgage partners", "Agent contact"],
-  landlord: ["Units list", "Monthly rent rates", "Deposit amounts", "Lease terms", "Maintenance SLA", "Notice period", "Vacant units", "Paybill/Till"],
-  retail: ["Product categories", "Products", "Stock levels", "Delivery zones", "Delivery fees", "Delivery ETA", "Return policy", "Paybill/Till"],
+// Domain-specific KB field labels with explanations for the hint component
+const DOMAIN_KB_FIELDS: Record<DomainType, { field: string; why: string }[]> = {
+  hotel: [
+    { field: "Room types & prices", why: "AI quotes guests accurately" },
+    { field: "Check-in/out times", why: "Most-asked question — instant answers" },
+    { field: "Cancellation policy", why: "Guests ask before booking" },
+    { field: "Amenities list", why: "AI recommends rooms by features" },
+    { field: "Deposit %", why: "AI collects correct M-Pesa amount" },
+    { field: "Airport pickup info", why: "Upsell add-on service" },
+    { field: "Paybill/Till number", why: "AI shows payment details" },
+  ],
 };
 
 function DomainKBHint() {
@@ -102,7 +111,13 @@ function DomainKBHint() {
     return (
       <Card className="border-dashed">
         <CardContent className="pt-4 pb-3">
-          <p className="text-xs font-medium text-muted-foreground">Upload documents your assistant should know about — product catalogs, price lists, FAQs, policies.</p>
+          <div className="flex items-start gap-2">
+            <BookOpen className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
+            <div>
+              <p className="text-xs font-medium">How it works</p>
+              <p className="text-xs text-muted-foreground mt-0.5">When a customer asks a question, your AI assistant searches these documents for the answer — so it always gives accurate, up-to-date info.</p>
+            </div>
+          </div>
         </CardContent>
       </Card>
     );
@@ -111,12 +126,16 @@ function DomainKBHint() {
   return (
     <Card className="border-dashed border-primary/30 bg-primary/5">
       <CardContent className="pt-4 pb-3">
-        <p className="text-xs font-medium text-foreground mb-2">Recommended knowledge for your {domainId!.replace("_", " ")} business:</p>
-        <div className="flex flex-wrap gap-1.5">
+        <p className="text-xs font-medium text-foreground mb-1">📋 Recommended uploads for your {domainId!.replace("_", " ")} — your AI uses these to answer guests:</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 mt-2">
           {fields.map((f) => (
-            <Badge key={f} variant="secondary" className="text-xs font-normal">{f}</Badge>
+            <div key={f.field} className="flex items-center gap-1.5">
+              <Badge variant="secondary" className="text-xs font-normal shrink-0">{f.field}</Badge>
+              <span className="text-[11px] text-muted-foreground truncate">— {f.why}</span>
+            </div>
           ))}
         </div>
+        <p className="text-[11px] text-muted-foreground mt-2.5 italic">💡 Tip: Even a simple .txt with your policies lets the AI answer checkout, cancellation, and pricing questions 24/7.</p>
       </CardContent>
     </Card>
   );
@@ -129,18 +148,26 @@ export default function KnowledgeBase() {
   const faqEntries = useTenantStore((s) => s.faqEntries);
   const setFAQEntries = useTenantStore((s) => s.setFAQEntries);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { toast } = useToast();
 
   // --- Documents state ---
   const [docSearch, setDocSearch] = useState("");
+  const [debouncedDocSearch, setDebouncedDocSearch] = useState("");
   const [docCategoryFilter, setDocCategoryFilter] = useState<KBDocumentCategory | "all">("all");
   const [docCursor, setDocCursor] = useState<string | null>(null);
   const [docTotal, setDocTotal] = useState(0);
   const [docNextCursor, setDocNextCursor] = useState<string | null>(null);
   const [docCursorStack, setDocCursorStack] = useState<string[]>([]);
   const [uploadCategory, setUploadCategory] = useState<KBDocumentCategory>("reference");
+  const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [loadingDocs, setLoadingDocs] = useState(true);
+  const [loadingFaqs, setLoadingFaqs] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // --- FAQ state ---
   const [faqSearch, setFaqSearch] = useState("");
+  const [debouncedFaqSearch, setDebouncedFaqSearch] = useState("");
   const [faqCursor, setFaqCursor] = useState<string | null>(null);
   const [faqTotal, setFaqTotal] = useState(0);
   const [faqNextCursor, setFaqNextCursor] = useState<string | null>(null);
@@ -152,36 +179,61 @@ export default function KnowledgeBase() {
   const [faqAnswer, setFaqAnswer] = useState("");
   const [saving, setSaving] = useState(false);
 
+  // --- Search debounce ---
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedDocSearch(docSearch), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [docSearch]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedFaqSearch(faqSearch), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [faqSearch]);
+
   // --- Fetch helpers ---
   const fetchDocs = useCallback(
     async (cursor?: string | null) => {
       if (!tenant) return;
-      const r = await api.listKBDocuments(tenant.id, {
-        category: docCategoryFilter !== "all" ? docCategoryFilter : undefined,
-        search: docSearch || undefined,
-        cursor: cursor ?? undefined,
-        limit: PAGE_SIZE,
-      });
-      setKBDocuments(r.items);
-      setDocTotal(r.total);
-      setDocNextCursor(r.cursor);
+      setLoadingDocs(true);
+      try {
+        const r = await api.listKBDocuments(tenant.id, {
+          category: docCategoryFilter !== "all" ? docCategoryFilter : undefined,
+          search: debouncedDocSearch || undefined,
+          cursor: cursor ?? undefined,
+          limit: PAGE_SIZE,
+        });
+        setKBDocuments(r.items);
+        setDocTotal(r.total);
+        setDocNextCursor(r.cursor);
+      } catch {
+        toast("error", "Failed to load documents");
+      } finally {
+        setLoadingDocs(false);
+      }
     },
-    [tenant, docCategoryFilter, docSearch, setKBDocuments],
+    [tenant, docCategoryFilter, debouncedDocSearch, setKBDocuments, toast],
   );
 
   const fetchFaqs = useCallback(
     async (cursor?: string | null) => {
       if (!tenant) return;
-      const r = await api.listFAQs(tenant.id, {
-        search: faqSearch || undefined,
-        cursor: cursor ?? undefined,
-        limit: PAGE_SIZE,
-      });
-      setFAQEntries(r.items);
-      setFaqTotal(r.total);
-      setFaqNextCursor(r.cursor);
+      setLoadingFaqs(true);
+      try {
+        const r = await api.listFAQs(tenant.id, {
+          search: debouncedFaqSearch || undefined,
+          cursor: cursor ?? undefined,
+          limit: PAGE_SIZE,
+        });
+        setFAQEntries(r.items);
+        setFaqTotal(r.total);
+        setFaqNextCursor(r.cursor);
+      } catch {
+        toast("error", "Failed to load FAQs");
+      } finally {
+        setLoadingFaqs(false);
+      }
     },
-    [tenant, faqSearch, setFAQEntries],
+    [tenant, debouncedFaqSearch, setFAQEntries, toast],
   );
 
   // Initial load + refetch on filter changes (resets to page 1)
@@ -200,8 +252,17 @@ export default function KnowledgeBase() {
   // --- Document actions ---
   const handleDeleteDoc = async (docId: string) => {
     if (!tenant) return;
-    await api.deleteKBDocument(tenant.id, docId);
-    fetchDocs(docCursor);
+    if (!confirm("Delete this document? It will be removed from your assistant's knowledge.")) return;
+    setDeletingId(docId);
+    try {
+      await api.deleteKBDocument(tenant.id, docId);
+      toast("success", "Document deleted");
+      fetchDocs(docCursor);
+    } catch {
+      toast("error", "Failed to delete document");
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   // --- FAQ actions ---
@@ -220,18 +281,22 @@ export default function KnowledgeBase() {
   };
 
   const handleSaveFaq = async () => {
-    if (!tenant || !faqQuestion || !faqAnswer) return;
+    const q = faqQuestion.trim();
+    const a = faqAnswer.trim();
+    if (!tenant || !q || !a) return;
     setSaving(true);
     try {
       if (editingFaq) {
-        await api.updateFAQ(tenant.id, editingFaq.id, { question: faqQuestion, answer: faqAnswer });
+        await api.updateFAQ(tenant.id, editingFaq.id, { question: q, answer: a });
+        toast("success", "FAQ updated");
       } else {
-        await api.createFAQ(tenant.id, { question: faqQuestion, answer: faqAnswer });
+        await api.createFAQ(tenant.id, { question: q, answer: a });
+        toast("success", "FAQ added");
       }
       fetchFaqs(faqCursor);
       setFaqDialogOpen(false);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      toast("error", "Failed to save FAQ");
     } finally {
       setSaving(false);
     }
@@ -239,8 +304,14 @@ export default function KnowledgeBase() {
 
   const handleDeleteFaq = async (faqId: string) => {
     if (!tenant) return;
-    await api.deleteFAQ(tenant.id, faqId);
-    fetchFaqs(faqCursor);
+    if (!confirm("Delete this FAQ? Your assistant will no longer use it.")) return;
+    try {
+      await api.deleteFAQ(tenant.id, faqId);
+      toast("success", "FAQ deleted");
+      fetchFaqs(faqCursor);
+    } catch {
+      toast("error", "Failed to delete FAQ");
+    }
   };
 
   // --- Pagination helpers ---
@@ -272,14 +343,45 @@ export default function KnowledgeBase() {
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !tenant) return;
+    await uploadFile(file);
+    e.target.value = "";
+  };
+
+  const uploadFile = async (file: File) => {
+    if (!tenant) return;
+
+    // Client-side validation — fail fast before network request
+    const ext = `.${file.name.split(".").pop()?.toLowerCase()}`;
+    if (!ALLOWED_EXTENSIONS.includes(ext)) {
+      toast("error", `Unsupported file type "${ext}". Allowed: PDF, CSV, XLSX, TXT, DOCX`);
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      toast("error", `File too large (${(file.size / 1024 / 1024).toFixed(1)} MB). Maximum 10 MB.`);
+      return;
+    }
+    if (file.size === 0) {
+      toast("error", "File is empty. Please select a file with content.");
+      return;
+    }
+
+    setUploading(true);
     try {
       await api.uploadKBDocument(tenant.id, file, uploadCategory);
+      toast("success", `"${file.name}" uploaded successfully`);
       fetchDocs(null);
-    } catch (err) {
-      console.error("Upload failed", err);
+    } catch {
+      toast("error", "Upload failed. Check file type and size (max 10 MB).");
+    } finally {
+      setUploading(false);
     }
-    // Reset the input so the same file can be re-selected
-    e.target.value = "";
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) uploadFile(file); // validation happens inside uploadFile
   };
 
   return (
@@ -287,8 +389,8 @@ export default function KnowledgeBase() {
       <div>
         <h2 className="text-xl font-semibold">Knowledge Base</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          Upload documents and data your assistant uses to help customers — from
-          FAQs to room lists, menus, and price sheets
+          Your AI assistant searches these documents every time a guest asks a question.
+          The more you upload, the more accurately it can answer — without you lifting a finger.
         </p>
       </div>
 
@@ -311,35 +413,56 @@ export default function KnowledgeBase() {
         {/* Documents & Data tab                                             */}
         {/* ---------------------------------------------------------------- */}
         <TabsContent value="documents" className="mt-4 space-y-4">
-          {/* Upload area */}
+          {/* Upload area with drag-and-drop */}
           <Card>
-            <CardContent className="pt-5 pb-5 space-y-4">
-              <div className="bg-muted border-2 border-dashed border-border rounded-lg p-6 text-center">
-                <Upload className="h-8 w-8 mx-auto mb-3 text-muted-foreground" />
-                <p className="text-sm font-medium mb-1">Upload a file</p>
-                <p className="text-xs text-muted-foreground mb-3">
-                  PDF, CSV, Excel (.xlsx), TXT, or DOCX
-                </p>
-                <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
-                  <Upload className="h-4 w-4 mr-2" /> Choose File
-                </Button>
+            <CardContent className="pt-5 pb-5 space-y-3">
+              <div
+                className={`border-2 border-dashed rounded-lg p-5 text-center transition-colors ${
+                  dragging
+                    ? "border-primary bg-primary/5"
+                    : "border-border bg-muted/30 hover:border-primary/50"
+                }`}
+                onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={handleDrop}
+              >
+                {uploading ? (
+                  <div className="flex flex-col items-center gap-2 py-2">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                    <p className="text-sm text-muted-foreground">Uploading...</p>
+                  </div>
+                ) : (
+                  <>
+                    <FileUp className="h-7 w-7 mx-auto mb-2 text-muted-foreground" />
+                    <p className="text-sm font-medium">
+                      {dragging ? "Drop file here" : "Drag & drop or click to upload"}
+                    </p>
+                    <p className="text-xs text-muted-foreground mb-2">
+                      PDF, CSV, Excel, TXT, DOCX — max 10 MB
+                    </p>
+                    <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
+                      <Upload className="h-3.5 w-3.5 mr-1.5" /> Choose File
+                    </Button>
+                  </>
+                )}
                 <input
                   ref={fileInputRef}
                   type="file"
                   accept=".pdf,.csv,.xlsx,.txt,.docx"
                   onChange={handleFileSelect}
                   className="hidden"
+                  aria-label="Upload knowledge base document"
                 />
               </div>
 
-              {/* Category selector */}
-              <div className="space-y-2">
-                <Label>What kind of data is this?</Label>
+              {/* Category selector — inline with upload */}
+              <div className="flex items-center gap-3">
+                <Label className="text-xs whitespace-nowrap text-muted-foreground">File type:</Label>
                 <Select
                   value={uploadCategory}
                   onValueChange={(v) => setUploadCategory(v as KBDocumentCategory)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="h-8 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -348,7 +471,7 @@ export default function KnowledgeBase() {
                       return (
                         <SelectItem key={cat} value={cat}>
                           <span className="flex items-center gap-2">
-                            <meta.icon className="h-4 w-4 text-muted-foreground shrink-0" />
+                            <meta.icon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                             {meta.label}
                           </span>
                         </SelectItem>
@@ -356,9 +479,6 @@ export default function KnowledgeBase() {
                     })}
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">
-                  {categoryMeta[uploadCategory].hint}
-                </p>
               </div>
             </CardContent>
           </Card>
@@ -394,10 +514,16 @@ export default function KnowledgeBase() {
           </div>
 
           {/* Document list */}
-          {kbDocuments.length > 0 ? (
+          {loadingDocs && kbDocuments.length === 0 ? (
+            <div className="space-y-2">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-12 rounded-md bg-muted animate-pulse" />
+              ))}
+            </div>
+          ) : kbDocuments.length > 0 ? (
             <Card>
               <CardContent className="pt-4">
-                <DocTable docs={kbDocuments} onDelete={handleDeleteDoc} />
+                <DocTable docs={kbDocuments} onDelete={handleDeleteDoc} deletingId={deletingId} />
                 <Paginator
                   total={docTotal}
                   pageSize={PAGE_SIZE}
@@ -411,14 +537,21 @@ export default function KnowledgeBase() {
           ) : (
             <div className="flex flex-col items-center py-12 text-muted-foreground">
               <BookOpen className="h-10 w-10 mb-3 opacity-30" />
-              <p className="text-sm">
+              <p className="text-sm font-medium">
                 {docSearch || docCategoryFilter !== "all"
                   ? "No documents match your filters"
-                  : "No documents uploaded yet"}
+                  : "Your AI doesn't know about your business yet"}
               </p>
-              <p className="text-xs mt-1">
-                Upload a CSV of your inventory or a PDF of your policies to get started
-              </p>
+              {!(docSearch || docCategoryFilter !== "all") && (
+                <div className="text-xs mt-2 text-center space-y-1">
+                  <p>Start with any of these (even a simple text file works):</p>
+                  <p className="font-medium">1️⃣ Room types & prices &nbsp; 2️⃣ Checkout & check-in times &nbsp; 3️⃣ Cancellation rules</p>
+                  <p className="text-muted-foreground/70 mt-1">Once uploaded, guests get instant answers like: <em>"Checkout is 10 AM, late checkout KES 500/hr"</em></p>
+                </div>
+              )}
+              {(docSearch || docCategoryFilter !== "all") && (
+                <p className="text-xs mt-1">Try a different search or clear your category filter</p>
+              )}
             </div>
           )}
         </TabsContent>
@@ -427,6 +560,11 @@ export default function KnowledgeBase() {
         {/* FAQs tab                                                         */}
         {/* ---------------------------------------------------------------- */}
         <TabsContent value="faqs" className="mt-4 space-y-4">
+          <Card className="border-dashed border-blue-200 bg-blue-50/50 dark:border-blue-800 dark:bg-blue-950/30">
+            <CardContent className="pt-3 pb-3">
+              <p className="text-xs text-muted-foreground"><strong>⚡ FAQs are checked first</strong> — when a guest asks something, the AI looks here before searching documents. Add your most common questions for instant, accurate replies.</p>
+            </CardContent>
+          </Card>
           <div className="flex items-center gap-3">
             <div className="relative flex-1 max-w-sm">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -437,12 +575,18 @@ export default function KnowledgeBase() {
                 className="pl-9"
               />
             </div>
-            <Button onClick={openNewFaq}>
-              <Plus className="h-4 w-4 mr-2" /> Add FAQ
+            <Button onClick={openNewFaq} size="sm">
+              <Plus className="h-4 w-4 mr-1.5" /> Add FAQ
             </Button>
           </div>
 
-          {faqEntries.length > 0 ? (
+          {loadingFaqs && faqEntries.length === 0 ? (
+            <div className="space-y-2">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-16 rounded-md bg-muted animate-pulse" />
+              ))}
+            </div>
+          ) : faqEntries.length > 0 ? (
             <>
               <div className="space-y-3">
                 {faqEntries.map((faq) => (
@@ -481,13 +625,17 @@ export default function KnowledgeBase() {
           ) : (
             <Card>
               <CardContent className="flex flex-col items-center py-16 text-muted-foreground">
-                <BookOpen className="h-10 w-10 mb-3 opacity-40" />
-                <p className="text-sm">
-                  {faqSearch ? "No FAQs match your search" : "No FAQs yet"}
+                <HelpCircle className="h-10 w-10 mb-3 opacity-40" />
+                <p className="text-sm font-medium">
+                  {faqSearch ? "No FAQs match your search" : "No FAQs yet — add your top 5 guest questions"}
                 </p>
-                <p className="text-xs mt-1">
-                  Add common questions, or upload a CSV on the Documents tab to bulk-import
-                </p>
+                {!faqSearch && (
+                  <div className="text-xs mt-2 text-center space-y-1 max-w-sm">
+                    <p>Popular hotel FAQs to start with:</p>
+                    <p className="italic text-muted-foreground/80">"What time is checkout?" · "Is breakfast included?" · "Do you have parking?" · "Can I pay by M-Pesa?" · "Is there WiFi?"</p>
+                    <p className="text-muted-foreground/60 mt-1">Or upload a CSV spreadsheet on the Documents tab to bulk-import Q&A pairs.</p>
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}
@@ -513,16 +661,17 @@ export default function KnowledgeBase() {
               <Label htmlFor="faq-q">Question</Label>
               <Input
                 id="faq-q"
-                placeholder="e.g., What are your business hours?"
+                placeholder="e.g., What time is checkout?"
                 value={faqQuestion}
                 onChange={(e) => setFaqQuestion(e.target.value)}
               />
             </div>
             <div className="space-y-2">
               <Label htmlFor="faq-a">Answer</Label>
-              <Input
+              <textarea
                 id="faq-a"
-                placeholder="e.g., We are open Monday-Friday 8am-6pm"
+                className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-h-[100px] resize-y"
+                placeholder="e.g., Checkout is at 10:00 AM. Late checkout can be arranged at KES 500/hr."
                 value={faqAnswer}
                 onChange={(e) => setFaqAnswer(e.target.value)}
               />
@@ -530,7 +679,7 @@ export default function KnowledgeBase() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setFaqDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleSaveFaq} disabled={saving || !faqQuestion || !faqAnswer}>
+            <Button onClick={handleSaveFaq} disabled={saving || !faqQuestion.trim() || !faqAnswer.trim()}>
               {saving ? "Saving..." : editingFaq ? "Update" : "Add"}
             </Button>
           </DialogFooter>
@@ -546,13 +695,16 @@ export default function KnowledgeBase() {
 function DocTable({
   docs,
   onDelete,
+  deletingId,
 }: {
   docs: KBDocument[];
   onDelete: (id: string) => void;
+  deletingId: string | null;
 }) {
   return (
     <div className="space-y-1">
-      <div className="grid grid-cols-[1fr_100px_90px_80px_100px_40px] gap-3 px-3 py-2 text-xs font-medium text-muted-foreground border-b border-border">
+      {/* Header — hidden on mobile */}
+      <div className="hidden md:grid grid-cols-[1fr_100px_80px_90px_90px_40px] gap-3 px-3 py-2 text-xs font-medium text-muted-foreground border-b border-border">
         <span>Filename</span>
         <span>Category</span>
         <span>Type</span>
@@ -562,14 +714,20 @@ function DocTable({
       </div>
       {docs.map((doc) => {
         const catLabel = categoryMeta[doc.category]?.label ?? doc.category;
+        const isDeleting = deletingId === doc.id;
         return (
           <div
             key={doc.id}
-            className="grid grid-cols-[1fr_100px_90px_80px_100px_40px] gap-3 px-3 py-2.5 rounded-md hover:bg-muted/50 transition-colors items-center text-sm"
+            className={`md:grid md:grid-cols-[1fr_100px_80px_90px_90px_40px] gap-3 px-3 py-2.5 rounded-md hover:bg-muted/50 transition-colors items-center text-sm ${
+              isDeleting ? "opacity-50" : ""
+            }`}
           >
-            <span className="font-medium truncate">{doc.filename}</span>
-            <span className="text-xs text-muted-foreground truncate">{catLabel}</span>
-            <span className="text-xs text-muted-foreground">{doc.mimeType?.split("/")[1] ?? "unknown"}</span>
+            <div className="flex items-center gap-2">
+              <FileText className="h-4 w-4 text-muted-foreground shrink-0 hidden md:block" />
+              <span className="font-medium truncate">{doc.filename}</span>
+            </div>
+            <span className="text-xs text-muted-foreground truncate hidden md:block">{catLabel}</span>
+            <span className="text-xs text-muted-foreground hidden md:block">{doc.mimeType?.split("/")[1] ?? "—"}</span>
             <Badge
               variant={
                 doc.status === "indexed"
@@ -583,12 +741,20 @@ function DocTable({
               {doc.status === "indexed"
                 ? doc.rowCount != null
                   ? `${doc.rowCount} rows`
-                  : `${doc.chunkCount} chunks`
+                  : doc.chunkCount > 0
+                    ? `${doc.chunkCount} chunks`
+                    : "indexed"
                 : doc.status}
             </Badge>
-            <span className="text-xs text-muted-foreground">{formatDate(doc.createdAt)}</span>
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onDelete(doc.id)}>
-              <Trash2 className="h-3.5 w-3.5" />
+            <span className="text-xs text-muted-foreground hidden md:block">{formatDate(doc.createdAt)}</span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              disabled={isDeleting}
+              onClick={() => onDelete(doc.id)}
+            >
+              {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
             </Button>
           </div>
         );
@@ -662,6 +828,7 @@ function ConnectorsPanel({ tenantId }: { tenantId?: string }) {
   const [syncFrequency, setSyncFrequency] = useState<SyncFrequency>("manual");
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState<string | null>(null);
+  const { toast } = useToast();
 
   const fetchConnectors = useCallback(async () => {
     if (!tenantId) return;
@@ -669,17 +836,17 @@ function ConnectorsPanel({ tenantId }: { tenantId?: string }) {
       const r = await api.listConnectors(tenantId);
       setConnectors(r.connectors);
       setProviders(r.providers);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      toast("error", "Failed to load connectors");
     }
-  }, [tenantId]);
+  }, [tenantId, toast]);
 
   useEffect(() => {
     fetchConnectors();
   }, [fetchConnectors]);
 
   const handleCreate = async () => {
-    if (!tenantId || !connectorName) return;
+    if (!tenantId || !connectorName.trim()) return;
     setSaving(true);
     try {
       const config: Record<string, unknown> = {};
@@ -698,16 +865,17 @@ function ConnectorsPanel({ tenantId }: { tenantId?: string }) {
 
       await api.createConnector(tenantId, {
         provider: selectedProvider,
-        name: connectorName,
+        name: connectorName.trim(),
         config,
         syncFrequency,
       });
+      toast("success", "Connector created");
       setDialogOpen(false);
       setConnectorName("");
       setConfigValues({});
       fetchConnectors();
-    } catch (e) {
-      console.error(e);
+    } catch {
+      toast("error", "Failed to create connector");
     } finally {
       setSaving(false);
     }
@@ -718,9 +886,10 @@ function ConnectorsPanel({ tenantId }: { tenantId?: string }) {
     setSyncing(connectorId);
     try {
       await api.syncConnector(tenantId, connectorId);
+      toast("success", "Sync started");
       fetchConnectors();
-    } catch (e) {
-      console.error(e);
+    } catch {
+      toast("error", "Sync failed");
     } finally {
       setSyncing(null);
     }
@@ -728,11 +897,13 @@ function ConnectorsPanel({ tenantId }: { tenantId?: string }) {
 
   const handleDelete = async (connectorId: string) => {
     if (!tenantId) return;
+    if (!confirm("Remove this connector? Synced documents will remain in your KB.")) return;
     try {
       await api.deleteConnector(tenantId, connectorId);
+      toast("success", "Connector removed");
       fetchConnectors();
-    } catch (e) {
-      console.error(e);
+    } catch {
+      toast("error", "Failed to remove connector");
     }
   };
 
@@ -742,8 +913,8 @@ function ConnectorsPanel({ tenantId }: { tenantId?: string }) {
     try {
       await api.updateConnector(tenantId, connector.id, { status: newStatus });
       fetchConnectors();
-    } catch (e) {
-      console.error(e);
+    } catch {
+      toast("error", "Failed to update connector");
     }
   };
 
@@ -970,7 +1141,7 @@ function ConnectorsPanel({ tenantId }: { tenantId?: string }) {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreate} disabled={saving || !connectorName}>
+            <Button onClick={handleCreate} disabled={saving || !connectorName.trim()}>
               {saving ? "Creating..." : "Add Connector"}
             </Button>
           </DialogFooter>

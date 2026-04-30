@@ -156,8 +156,15 @@ export default function Analytics() {
         </>
       ) : (
         <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
-          <BarChart3 className="h-12 w-12 mb-3 opacity-30" />
-          <p className="text-sm">Loading analytics...</p>
+          <div className="space-y-4 w-full max-w-2xl">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[...Array(4)].map((_, i) => (
+                <div key={i} className="h-24 rounded-lg bg-muted animate-pulse" />
+              ))}
+            </div>
+            <div className="h-64 rounded-lg bg-muted animate-pulse" />
+            <div className="h-40 rounded-lg bg-muted animate-pulse" />
+          </div>
         </div>
       )}
     </div>

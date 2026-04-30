@@ -12,13 +12,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Target,
-  Building2,
-  Calendar,
-  Home,
+  Activity,
+  Bot,
+  GitBranch,
+  ShieldCheck,
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import { cn } from "@/lib/utils";
-import { useAuthStore } from "@/stores/auth";
+import { useAuthStore, canWrite, canManageTeam } from "@/stores/auth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { initials } from "@/lib/utils";
@@ -29,38 +30,44 @@ interface NavItem {
   path: string;
   icon: LucideIcon;
   domains?: string[];  // if set, only show for these domains
+  requireWrite?: boolean;  // only show if user can write
+  requireTeamManage?: boolean;  // only show if user can manage team
 }
 
 const navItems: NavItem[] = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
+  { label: "Agent Chat", path: "/agent", icon: Bot },
+  { label: "Workflows", path: "/workflows", icon: GitBranch },
+  { label: "Approvals", path: "/approvals", icon: ShieldCheck, requireWrite: true },
   { label: "Conversations", path: "/conversations", icon: MessageSquare },
   { label: "Customers", path: "/customers", icon: Users },
-  { label: "Properties", path: "/properties", icon: Building2, domains: ["real_estate"] },
-  { label: "Viewings", path: "/viewings", icon: Calendar, domains: ["real_estate"] },
-  { label: "Units", path: "/units", icon: Home, domains: ["landlord"] },
+  { label: "Live Activity", path: "/live", icon: Activity },
   { label: "Payments", path: "/payments", icon: CreditCard },
   { label: "Knowledge Base", path: "/knowledge-base", icon: BookOpen },
-  { label: "Channels", path: "/channels", icon: Radio },
+  { label: "Channels", path: "/channels", icon: Radio, requireWrite: true },
   { label: "Leads", path: "/leads", icon: Target },
   { label: "Analytics", path: "/analytics", icon: BarChart3 },
-  { label: "Billing", path: "/billing", icon: Receipt },
-  { label: "Settings", path: "/settings", icon: Settings },
+  { label: "Billing", path: "/billing", icon: Receipt, requireTeamManage: true },
+  { label: "Settings", path: "/settings", icon: Settings, requireWrite: true },
 ];
 
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("sidebar-collapsed") === "true");
   const tenant = useAuthStore((s) => s.tenant);
+  const user = useAuthStore((s) => s.user);
   const location = useLocation();
 
   const tenantDomain = tenant?.domain;
+  const userRole = user?.role;
 
   const visibleNavItems = useMemo(() => {
     return navItems.filter((item) => {
-      if (!item.domains) return true;
-      if (!tenantDomain) return false;
-      return item.domains.includes(tenantDomain);
+      if (item.domains && (!tenantDomain || !item.domains.includes(tenantDomain))) return false;
+      if (item.requireWrite && !canWrite(userRole)) return false;
+      if (item.requireTeamManage && !canManageTeam(userRole)) return false;
+      return true;
     });
-  }, [tenantDomain]);
+  }, [tenantDomain, userRole]);
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -79,11 +86,11 @@ export function Sidebar() {
       {/* Brand */}
       <div className="flex items-center gap-3 px-4 h-16 border-b border-sidebar-accent">
         <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary text-primary-foreground font-bold text-sm">
-          K
+          C
         </div>
         {!collapsed && (
           <div className="overflow-hidden">
-            <p className="text-sm font-semibold truncate">Kynes</p>
+            <p className="text-sm font-semibold truncate">Concierge</p>
             {tenant && (
               <p className="text-xs text-sidebar-muted truncate">{tenant.name}</p>
             )}

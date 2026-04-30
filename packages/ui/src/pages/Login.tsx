@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { MessageSquare, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,18 @@ import type { PlanTier, DomainType } from "@/lib/types";
 
 export default function Login() {
   const navigate = useNavigate();
+  const token = useAuthStore((s) => s.token);
   const setUser = useAuthStore((s) => s.setUser);
   const setTenant = useAuthStore((s) => s.setTenant);
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const { toast } = useToast();
+
+  // Redirect already-authenticated users to dashboard
+  useEffect(() => {
+    if (token) navigate("/dashboard", { replace: true });
+  }, [token, navigate]);
 
   const handleLogin = async () => {
     setLoading(true);
@@ -65,9 +71,9 @@ export default function Login() {
               <MessageSquare className="h-8 w-8" />
             </div>
           </div>
-          <CardTitle className="text-2xl">Kynes</CardTitle>
+          <CardTitle className="text-2xl">Concierge AI</CardTitle>
           <CardDescription>
-            AI Business Assistant for East African SMEs
+            Smart Hotel Assistant for East African SMEs
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

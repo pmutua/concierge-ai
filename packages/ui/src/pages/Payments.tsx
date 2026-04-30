@@ -7,6 +7,8 @@ import {
   XCircle,
   Clock,
   Loader2,
+  AlertTriangle,
+  Scale,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -42,20 +44,37 @@ export default function Payments() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const { toast } = useToast();
 
   const loadTransactions = useCallback(() => {
     if (!tenant) return;
     const params: Record<string, string> = {};
+    if (statusFilter !== "all") params.status = statusFilter;
     if (fromDate) params.from = fromDate;
     if (toDate) params.to = toDate;
     api
       .listTransactions(tenant.id, params)
-      .then((r) => setTransactions(r.items))
+      .then((r) => { setTransactions(r.items); setCursor(r.cursor ?? null); })
       .catch(() => toast("error", "Failed to load transactions"));
-  }, [tenant, setTransactions, toast, fromDate, toDate]);
+  }, [tenant, setTransactions, toast, statusFilter, fromDate, toDate]);
 
   useEffect(() => { loadTransactions(); }, [loadTransactions]);
+
+  const loadMore = useCallback(async () => {
+    if (!tenant || !cursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const params: Record<string, string> = { cursor };
+      if (fromDate) params.from = fromDate;
+      if (toDate) params.to = toDate;
+      const r = await api.listTransactions(tenant.id, params);
+      setTransactions([...(transactions ?? []), ...r.items]);
+      setCursor(r.cursor ?? null);
+    } catch { toast("error", "Failed to load more transactions"); }
+    finally { setLoadingMore(false); }
+  }, [tenant, cursor, loadingMore, transactions, setTransactions, toast, fromDate, toDate]);
 
   const handleExportCSV = () => {
     const header = "ID,Customer,Phone,Type,Amount,Status,M-Pesa Receipt,Date";
@@ -210,9 +229,141 @@ export default function Payments() {
               </p>
             )}
           </div>
+          {cursor && (
+            <div className="pt-4 flex justify-center">
+              <Button variant="outline" size="sm" onClick={loadMore} disabled={loadingMore}>
+                {loadingMore && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                Load More
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
+
+      {/* Reconciliation Disputes */}
+      <ReconciliationSection tenantId={tenant?.id} />
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Reconciliation Disputes — Demo Scenario #11
+// ---------------------------------------------------------------------------
+type Dispute = {
+  id: string;
+  transaction_id: string;
+  dispute_type: string;
+  amount: number;
+  currency: string;
+  status: string;
+  created_at: string;
+};
+
+function ReconciliationSection({ tenantId }: { tenantId?: string }) {
+  const [disputes, setDisputes] = useState<Dispute[]>([]);
+  const [openCount, setOpenCount] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [resolving, setResolving] = useState<string | null>(null);
+  const { toast } = useToast();
+
+  const loadDisputes = useCallback(async () => {
+    if (!tenantId) return;
+    setLoading(true);
+    try {
+      const [summary, disputeRes] = await Promise.all([
+        api.getReconciliationSummary(tenantId),
+        api.getReconciliationDisputes(tenantId, "open"),
+      ]);
+      setOpenCount(summary.openDisputes);
+      setDisputes(disputeRes.disputes);
+    } catch {
+      /* graceful — section just shows empty */
+    } finally {
+      setLoading(false);
+    }
+  }, [tenantId]);
+
+  useEffect(() => { loadDisputes(); }, [loadDisputes]);
+
+  const handleResolve = async (disputeId: string, resolution: string) => {
+    if (!tenantId) return;
+    setResolving(disputeId);
+    try {
+      await api.resolveDispute(tenantId, disputeId, { resolution });
+      setDisputes((prev) => prev.filter((d) => d.id !== disputeId));
+      setOpenCount((c) => Math.max(0, c - 1));
+      toast("success", "Dispute resolved");
+    } catch {
+      toast("error", "Failed to resolve dispute");
+    } finally {
+      setResolving(null);
+    }
+  };
+
+  if (!tenantId) return null;
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Scale className="h-4 w-4" />
+            Reconciliation Disputes
+          </CardTitle>
+          {openCount > 0 && (
+            <Badge className="bg-amber-100 text-amber-700">
+              <AlertTriangle className="h-3 w-3 mr-1" />
+              {openCount} open
+            </Badge>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <div className="flex items-center justify-center py-6">
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : disputes.length === 0 ? (
+          <div className="text-center py-6">
+            <CheckCircle2 className="h-8 w-8 text-green-500 mx-auto mb-2" />
+            <p className="text-sm text-muted-foreground">All payments reconciled — no disputes</p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {disputes.map((d) => (
+              <div key={d.id} className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50/50 px-4 py-3">
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium">{d.dispute_type.replace(/_/g, " ")}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatKES(d.amount)} • Txn: {d.transaction_id.slice(0, 8)}… • {formatDate(d.created_at)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    size="sm"
+                    className="h-7 text-xs bg-green-600 hover:bg-green-700 text-white"
+                    disabled={resolving === d.id}
+                    onClick={() => handleResolve(d.id, "matched_manually")}
+                  >
+                    {resolving === d.id ? <Loader2 className="h-3 w-3 animate-spin" /> : "Match"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs"
+                    disabled={resolving === d.id}
+                    onClick={() => handleResolve(d.id, "written_off")}
+                  >
+                    Write Off
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

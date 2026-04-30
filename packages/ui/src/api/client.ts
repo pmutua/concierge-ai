@@ -1,7 +1,7 @@
 // =============================================================================
-// Kynes — API Client
+// Concierge AI — API Client
 // =============================================================================
-// Typed fetch wrapper for Kynes Worker API.
+// Typed fetch wrapper for Concierge Worker API.
 // Proxied through Vite dev server → localhost:8787 (wrangler dev).
 // =============================================================================
 
@@ -26,7 +26,14 @@ async function request<T>(
   options: RequestInit = {},
 ): Promise<T> {
   const url = `${API_BASE}${path}`;
-  const token = useAuthStore.getState().token;
+  const { token, isSessionExpired, logout, touchActivity } = useAuthStore.getState();
+
+  // Check session timeout before making request
+  if (isSessionExpired()) {
+    logout();
+    throw new ApiError(401, "Session expired — please log in again");
+  }
+
   const res = await fetch(url, {
     ...options,
     headers: {
@@ -36,11 +43,17 @@ async function request<T>(
     },
   });
 
+  if (res.status === 401) {
+    logout();
+    throw new ApiError(401, "Unauthorized — session ended");
+  }
+
   if (!res.ok) {
     const body = await res.text().catch(() => "Unknown error");
     throw new ApiError(res.status, body);
   }
 
+  touchActivity();
   return res.json() as Promise<T>;
 }
 
@@ -64,21 +77,14 @@ import type {
   PaginatedResult,
   LeadPipeline,
   LeadStage,
-  Property,
-  PropertyType,
-  ListingType,
-  PropertyAvailability,
-  PropertyViewing,
-  ViewingStatus,
-  TenantUnit,
-  UnitStatus,
-  MaintenanceTicket,
-  TicketStatus,
   KBConnector,
   ConnectorProvider,
   SyncFrequency,
   ProviderMeta,
   SyncResult,
+  WorkflowItem,
+  ApprovalItem,
+  ApprovalStats,
 } from "@/lib/types";
 
 /** Shared helper to build query-string from optional params */
@@ -277,101 +283,57 @@ export const api = {
       { method: "PUT", body: JSON.stringify({ stage }) },
     ),
 
-  // --- Properties (Real Estate) ---
-  listProperties: (tenantId: string, params?: { type?: PropertyType; listing?: ListingType; area?: string; availability?: PropertyAvailability; search?: string }) =>
-    request<{ items: Property[]; total: number }>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/properties${qs(params ?? {})}`,
+  // --- Workflows ---
+  listWorkflows: (tenantId: string) =>
+    request<{ workflows: WorkflowItem[] }>(
+      `/admin/tenants/${encodeURIComponent(tenantId)}/workflows`,
     ),
 
-  getProperty: (tenantId: string, propertyId: string) =>
-    request<Property>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/properties/${encodeURIComponent(propertyId)}`,
+  // --- Approvals ---
+  listApprovals: (tenantId: string, params?: { status?: string; cursor?: string; limit?: number }) =>
+    request<{ approvals: ApprovalItem[]; stats: ApprovalStats }>(
+      `/admin/tenants/${encodeURIComponent(tenantId)}/approvals${qs({ status: params?.status, cursor: params?.cursor, limit: params?.limit })}`,
     ),
 
-  createProperty: (tenantId: string, payload: Partial<Property>) =>
-    request<Property>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/properties`,
+  decideApproval: (tenantId: string, approvalId: string, decision: { action: "approve" | "reject"; comment?: string }) =>
+    request<{ ok: boolean }>(
+      `/admin/tenants/${encodeURIComponent(tenantId)}/approvals/${encodeURIComponent(approvalId)}/decide`,
+      { method: "POST", body: JSON.stringify(decision) },
+    ),
+
+  // --- Billing (Paystack) ---
+  initializeBilling: (tenantId: string, plan: string) =>
+    request<{ ok: boolean; accessCode: string; reference: string; authorizationUrl: string }>(
+      `/admin/tenants/${encodeURIComponent(tenantId)}/billing/initialize`,
+      { method: "POST", body: JSON.stringify({ plan }) },
+    ),
+
+  verifyBilling: (tenantId: string, reference: string) =>
+    request<{ ok: boolean; status: string; plan?: string }>(
+      `/admin/tenants/${encodeURIComponent(tenantId)}/billing/verify/${encodeURIComponent(reference)}`,
+    ),
+
+  // --- Reconciliation ---
+  getReconciliationSummary: (tenantId: string) =>
+    request<{ stats: { reconciliation_status: string; count: number }[]; openDisputes: number }>(
+      `/admin/tenants/${encodeURIComponent(tenantId)}/reconciliation/summary`,
+    ),
+
+  getReconciliationDisputes: (tenantId: string, status = "open") =>
+    request<{ disputes: { id: string; transaction_id: string; dispute_type: string; amount: number; currency: string; status: string; created_at: string }[] }>(
+      `/admin/tenants/${encodeURIComponent(tenantId)}/reconciliation/disputes?status=${encodeURIComponent(status)}`,
+    ),
+
+  resolveDispute: (tenantId: string, disputeId: string, payload: { resolution: string; bookingId?: string }) =>
+    request<{ ok: boolean }>(
+      `/admin/tenants/${encodeURIComponent(tenantId)}/reconciliation/disputes/${encodeURIComponent(disputeId)}/resolve`,
       { method: "POST", body: JSON.stringify(payload) },
     ),
 
-  updateProperty: (tenantId: string, propertyId: string, payload: Partial<Property>) =>
-    request<{ ok: boolean }>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/properties/${encodeURIComponent(propertyId)}`,
-      { method: "PUT", body: JSON.stringify(payload) },
-    ),
-
-  deleteProperty: (tenantId: string, propertyId: string) =>
-    request<{ ok: boolean }>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/properties/${encodeURIComponent(propertyId)}`,
-      { method: "DELETE" },
-    ),
-
-  // --- Viewings (Real Estate) ---
-  listViewings: (tenantId: string, params?: { status?: ViewingStatus }) =>
-    request<{ items: PropertyViewing[]; total: number }>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/viewings${qs(params ?? {})}`,
-    ),
-
-  getUpcomingViewings: (tenantId: string, propertyId?: string) =>
-    request<{ viewings: PropertyViewing[] }>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/viewings/upcoming${qs({ propertyId })}`,
-    ),
-
-  confirmViewing: (tenantId: string, viewingId: string) =>
-    request<{ ok: boolean }>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/viewings/${encodeURIComponent(viewingId)}/confirm`,
-      { method: "PUT" },
-    ),
-
-  cancelViewing: (tenantId: string, viewingId: string) =>
-    request<{ ok: boolean }>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/viewings/${encodeURIComponent(viewingId)}/cancel`,
-      { method: "PUT" },
-    ),
-
-  completeViewing: (tenantId: string, viewingId: string, notes?: string) =>
-    request<{ ok: boolean }>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/viewings/${encodeURIComponent(viewingId)}/complete`,
-      { method: "PUT", body: JSON.stringify({ notes }) },
-    ),
-
-  // --- Units (Landlord) ---
-  listUnits: (tenantId: string, status?: UnitStatus) =>
-    request<{ units: TenantUnit[] }>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/units${qs({ status })}`,
-    ),
-
-  getUnit: (tenantId: string, unitId: string) =>
-    request<TenantUnit>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/units/${encodeURIComponent(unitId)}`,
-    ),
-
-  createUnit: (tenantId: string, payload: { unitNumber: string; monthlyRent: number; securityDeposit?: number }) =>
-    request<TenantUnit>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/units`,
-      { method: "POST", body: JSON.stringify(payload) },
-    ),
-
-  updateUnit: (tenantId: string, unitId: string, payload: Partial<TenantUnit>) =>
-    request<{ ok: boolean }>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/units/${encodeURIComponent(unitId)}`,
-      { method: "PUT", body: JSON.stringify(payload) },
-    ),
-
-  getUnitBalance: (tenantId: string, unitId: string) =>
-    request<{ unit: TenantUnit; totalOwed: number; monthsOwed: string[]; monthsPaid: string[] }>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/units/${encodeURIComponent(unitId)}/balance`,
-    ),
-
-  // --- Maintenance (Landlord) ---
-  listMaintenanceTickets: (tenantId: string, params?: { unitId?: string; status?: TicketStatus }) =>
-    request<{ items: MaintenanceTicket[]; total: number }>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/maintenance${qs(params ?? {})}`,
-    ),
-
-  updateTicketStatus: (tenantId: string, ticketId: string, status: TicketStatus) =>
-    request<{ ok: boolean }>(
-      `/admin/tenants/${encodeURIComponent(tenantId)}/maintenance/${encodeURIComponent(ticketId)}/status`,
-      { method: "PUT", body: JSON.stringify({ status }) },
+  // --- Chat ---
+  sendChatMessage: (slug: string, message: string, sessionId?: string | null) =>
+    request<{ reply?: string }>(
+      `/chat/${encodeURIComponent(slug)}`,
+      { method: "POST", body: JSON.stringify({ message, sessionId: sessionId ?? null, visitorName: "Admin" }) },
     ),
 };

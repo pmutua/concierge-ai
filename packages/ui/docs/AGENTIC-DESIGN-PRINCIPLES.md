@@ -1,7 +1,7 @@
-# Kynes MAP UI/UX — Agentic Design Principles
+# Concierge AI UI/UX — Agentic Design Principles
 
-> Synthesized from 8 research articles on agent-based UI/UX + Kynes MAP BRD requirements.
-> This document governs all UI decisions for the Kynes MAP admin portal, no-code builder, and onboarding wizard.
+> Synthesized from 8 research articles on agent-based UI/UX + Concierge AI BRD requirements.
+> This document governs all UI decisions for the Concierge AI admin portal, no-code builder, and onboarding wizard.
 
 ---
 
@@ -10,7 +10,7 @@
 ### 1.1 ADEPTS Framework (UX.raspberry / Medium)
 Six pillars for agentic UX design:
 
-| Pillar | Definition | Kynes MAP Application |
+| Pillar | Definition | Concierge AI Application |
 |--------|-----------|----------------------|
 | **Actuation** | Enable systems to translate high-level intent into multi-step execution | T2 admin says "collect rent from all tenants" → agent orchestrates STK Push to each subscriber |
 | **Disambiguation** | Design intentional friction for clarification | When agent encounters ambiguous subscriber request, surface the clarification in the admin timeline |
@@ -22,7 +22,7 @@ Six pillars for agentic UX design:
 ### 1.2 Victor Dibia's 4 Multi-Agent UX Principles (AI.Engineer 2025)
 From AutoGen/AutoGen Studio experience:
 
-| Principle | Definition | Kynes MAP Application |
+| Principle | Definition | Concierge AI Application |
 |-----------|-----------|----------------------|
 | **Capability Discovery** | Help users understand what agents can do | Domain suite cards with capability descriptions; sample task presets; "What can this agent do?" tooltips |
 | **Observability & Provenance** | Stream all agent actions; show plans, steps, costs, duration | Real-time agent activity stream in dashboard; workflow step timeline; token/cost tracking per conversation |
@@ -52,7 +52,7 @@ From AutoGen/AutoGen Studio experience:
 
 ---
 
-## 2. Kynes MAP Design Principles (Synthesized)
+## 2. Concierge AI Design Principles (Synthesized)
 
 These 8 principles govern every UI/UX decision:
 
@@ -226,7 +226,7 @@ Persistent header element showing resource usage:
 📚 Knowledge Base     — Document upload (R2 storage) + FAQ CRUD
 📡 Channels           — WhatsApp/Telegram/SMS/Web config + activate/suspend
 📊 Analytics          — Period-selectable KPIs + area charts
-💳 Billing            — Plan comparison + upgrade + Enterprise → mailto:sales@kynes.co
+💳 Billing            — Plan comparison + upgrade + Enterprise → mailto:sales@concierge-ai.co
 ⚙️  Settings           — Business info, assistant config, branding, notifications (with save)
 🔑 Login              — Email-only login + tenant match
 📝 Onboarding         — 5-step tenant creation wizard
@@ -263,7 +263,7 @@ Step 5: Branding & Review  → Logo, colours, pre-flight checks → Deploy
 
 ### 5.2 Project Structure
 ```
-kynes-map/
+concierge-ai/
   ui/                          ← New: Cloudflare Pages SPA
     package.json
     tsconfig.json
@@ -312,9 +312,9 @@ kynes-map/
 
 ### 6.1 Colour Palette
 ```css
-/* Primary — Kynes brand */
---kynes-primary:     #2563EB;  /* Blue-600 — trust, technology */
---kynes-primary-dark: #1D4ED8; /* Blue-700 */
+/* Primary — Concierge AI brand */
+--concierge-primary:     #2563EB;  /* Blue-600 — trust, technology */
+--concierge-primary-dark: #1D4ED8; /* Blue-700 */
 
 /* Semantic */
 --success:  #16A34A;  /* Green-600 — payment confirmed, agent healthy */

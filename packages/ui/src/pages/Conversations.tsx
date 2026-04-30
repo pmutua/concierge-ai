@@ -72,19 +72,7 @@ export default function Conversations() {
     const slug = tenant.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
     try {
-      const res = await fetch(
-        `${import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : "/api"}/chat/${encodeURIComponent(slug)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            message: replyText.trim(),
-            sessionId: null,
-            visitorName: "Admin",
-          }),
-        },
-      );
-      const data = await res.json() as { reply?: string };
+      const data = await api.sendChatMessage(slug, replyText.trim());
 
       // Optimistic append — owner message + AI response
       const now = new Date().toISOString();

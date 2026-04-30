@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
-import { Search, Phone } from "lucide-react";
+import { useEffect, useState, useCallback } from "react";
+import { Search, Phone, Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { ListSkeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { useAuthStore } from "@/stores/auth";
@@ -18,15 +19,28 @@ export default function Customers() {
   const { toast } = useToast();
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [cursor, setCursor] = useState<string | null>(null);
 
   useEffect(() => {
     if (!tenant) return;
     setLoading(true);
-    api.listCustomers(tenant.id)
-      .then((r) => setCustomers(r.items))
+    api.listCustomers(tenant.id, { limit: 50 })
+      .then((r) => { setCustomers(r.items); setCursor(r.cursor ?? null); })
       .catch(() => toast("error", "Failed to load customers"))
       .finally(() => setLoading(false));
   }, [tenant, setCustomers, toast]);
+
+  const loadMore = useCallback(async () => {
+    if (!tenant || !cursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const r = await api.listCustomers(tenant.id, { cursor, limit: 50 });
+      setCustomers([...customers, ...r.items]);
+      setCursor(r.cursor ?? null);
+    } catch { toast("error", "Failed to load more customers"); }
+    finally { setLoadingMore(false); }
+  }, [tenant, cursor, loadingMore, customers, setCustomers, toast]);
 
   const filtered = (customers ?? []).filter((c) => {
     if (!search) return true;
@@ -92,6 +106,14 @@ export default function Customers() {
                 <p className="text-sm text-muted-foreground py-8 text-center">
                   No customers found
                 </p>
+              )}
+              {cursor && !search && (
+                <div className="pt-4 flex justify-center">
+                  <Button variant="outline" size="sm" onClick={loadMore} disabled={loadingMore}>
+                    {loadingMore && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                    Load More
+                  </Button>
+                </div>
               )}
             </>
           )}

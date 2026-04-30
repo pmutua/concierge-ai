@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuthStore } from "@/stores/auth";
+import { useToast } from "@/components/ui/toast";
 import { api } from "@/api/client";
 import { cn, timeAgo } from "@/lib/utils";
 import type { LeadPipeline, Lead, LeadStage } from "@/lib/types";
@@ -29,6 +30,7 @@ const PIPELINE_ORDER: LeadStage[] = ["new", "qualified", "contacted", "converted
 
 export default function Leads() {
   const tenant = useAuthStore((s) => s.tenant);
+  const { toast } = useToast();
   const [pipeline, setPipeline] = useState<LeadPipeline | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -40,6 +42,7 @@ export default function Leads() {
       setPipeline(data);
     } catch (err) {
       console.error("Failed to load leads:", err);
+      toast("error", "Failed to load leads");
     } finally {
       setLoading(false);
     }
@@ -56,6 +59,7 @@ export default function Leads() {
       await fetchPipeline();
     } catch (err) {
       console.error("Failed to update lead:", err);
+      toast("error", "Failed to update lead stage");
     }
   };
 
