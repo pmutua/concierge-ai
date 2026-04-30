@@ -1,5 +1,5 @@
 # =============================================================================
-# Kynes MAP — Rate Limiting
+# Concierge AI — Rate Limiting
 # =============================================================================
 # Protects API endpoints from abuse. Requires a zone_id (custom domain).
 # NOTE: cloudflare_rate_limit is deprecated in favour of the Ruleset Engine.
@@ -28,7 +28,7 @@ resource "cloudflare_rate_limit" "webhook_api" {
   }
 
   action = {
-    mode    = "simulate" # change to "ban" after validation
+    mode    = var.rate_limit_action_mode
     timeout = 60
     response = {
       content_type = "application/json"
@@ -58,7 +58,7 @@ resource "cloudflare_rate_limit" "admin_api" {
   }
 
   action = {
-    mode    = "simulate"
+    mode    = var.rate_limit_action_mode
     timeout = 60
     response = {
       content_type = "application/json"
@@ -88,11 +88,71 @@ resource "cloudflare_rate_limit" "copilot_api" {
   }
 
   action = {
-    mode    = "simulate"
+    mode    = var.rate_limit_action_mode
     timeout = 120
     response = {
       content_type = "application/json"
       body         = "{\"error\":\"rate_limited\",\"message\":\"Too many AI requests\"}"
+    }
+  }
+}
+
+# ---------------------------------------------------------------------------
+# Guest Chat — 45 req/min per IP (public facing)
+# ---------------------------------------------------------------------------
+resource "cloudflare_rate_limit" "chat_api" {
+  count     = var.zone_id != "" ? 1 : 0
+  zone_id   = var.zone_id
+  threshold = 45
+  period    = 60
+
+  match = {
+    request = {
+      url_pattern = "*/api/chat/*"
+      methods     = ["POST"]
+    }
+    response = {
+      statuses       = [200, 201, 202, 204]
+      origin_traffic = true
+    }
+  }
+
+  action = {
+    mode    = var.rate_limit_action_mode
+    timeout = 60
+    response = {
+      content_type = "application/json"
+      body         = "{\"error\":\"rate_limited\",\"message\":\"Too many chat requests\"}"
+    }
+  }
+}
+
+# ---------------------------------------------------------------------------
+# Daraja M-Pesa Callbacks — 100 req/min per IP (Safaricom servers)
+# ---------------------------------------------------------------------------
+resource "cloudflare_rate_limit" "daraja_callback" {
+  count     = var.zone_id != "" ? 1 : 0
+  zone_id   = var.zone_id
+  threshold = 100
+  period    = 60
+
+  match = {
+    request = {
+      url_pattern = "*/gateway/daraja/*"
+      methods     = ["POST"]
+    }
+    response = {
+      statuses       = [200, 201, 202, 204]
+      origin_traffic = true
+    }
+  }
+
+  action = {
+    mode    = var.rate_limit_action_mode
+    timeout = 60
+    response = {
+      content_type = "application/json"
+      body         = "{\"error\":\"rate_limited\",\"message\":\"Too many callback requests\"}"
     }
   }
 }

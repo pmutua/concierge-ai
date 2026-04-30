@@ -1,5 +1,5 @@
 # =============================================================================
-# Kynes MAP — Monitoring & Notification Policies
+# Concierge AI — Monitoring & Notification Policies
 # =============================================================================
 # Alert policies that notify the team when workers fail or hit limits.
 # Requires notification mechanism (email, webhook, or PagerDuty).

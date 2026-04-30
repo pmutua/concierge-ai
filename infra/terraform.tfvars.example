@@ -10,16 +10,16 @@ cloudflare_api_token  = ""
 cloudflare_account_id = ""
 
 environment = "staging"
-worker_name = "kynes-map"
+worker_name = "concierge-ai"
 
 # Optional: custom domain
-# custom_domain = "api.kynes.app"
+# custom_domain = "api.concierge-ai.app"
 # zone_id       = ""
 
 # ---------------------------------------------------------------------------
 # Zero Trust Access
 # ---------------------------------------------------------------------------
-# access_allowed_email_domain = "kynes.ai"
+# access_allowed_email_domain = "concierge-ai.co"
 # access_allowed_idps         = []
 
 # ---------------------------------------------------------------------------
@@ -30,7 +30,7 @@ worker_name = "kynes-map"
 # ---------------------------------------------------------------------------
 # Monitoring
 # ---------------------------------------------------------------------------
-# notification_email       = "ops@kynes.ai"
+# notification_email       = "ops@concierge-ai.co"
 # notification_webhook_url = "https://hooks.slack.com/services/..."
 
 # ---------------------------------------------------------------------------
@@ -40,5 +40,5 @@ worker_name = "kynes-map"
 # whatsapp_api_token    = ""
 # cf_access_team_domain = ""
 # cf_access_aud         = ""
-# kynes_internal_secret = ""
+# concierge_internal_secret = ""
 # langopay_a2a_secret   = ""

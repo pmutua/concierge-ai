@@ -5,31 +5,45 @@
 # =============================================================================
 
 environment = "staging"
-worker_name = "kynes-map"
+worker_name = "concierge-ai"
 
 # Fill in from Cloudflare dashboard
 cloudflare_api_token  = ""
 cloudflare_account_id = ""
 
 # Optional: custom domain (leave empty for *.workers.dev)
-# custom_domain = "staging-api.kynes.app"
+# custom_domain = "staging-api.concierge-ai.app"
 # zone_id       = ""
 
 # Access (Zero Trust)
-# access_allowed_email_domain = "kynes.ai"
+# access_allowed_email_domain = "concierge-ai.co"
 
 # R2 CORS — staging origins
 r2_cors_origins = [
   "http://localhost:5173",
   "http://localhost:8787",
-  "https://staging.kynes.app"
+  "https://staging.concierge-ai.app"
 ]
 
 # Monitoring
-# notification_email = "ops@kynes.ai"
+# notification_email = "ops@concierge-ai.co"
 
 # Secrets — set via wrangler secret put (preferred) or fill here
 # whatsapp_verify_token = ""
 # whatsapp_api_token    = ""
-# kynes_internal_secret = ""
+# concierge_internal_secret = ""
 # langopay_a2a_secret   = ""
+# daraja_consumer_key   = ""
+# daraja_consumer_secret = ""
+# daraja_shortcode      = ""
+# daraja_passkey        = ""
+# daraja_callback_secret = ""
+# telegram_bot_token    = ""
+# paystack_secret_key   = ""
+# event_bridge_secret   = ""
+
+# Rate limiting — simulate in staging (no actual blocking)
+rate_limit_action_mode = "simulate"
+
+# Event-Bridge Worker
+# event_bridge_custom_domain = "staging-events.concierge-ai.app"

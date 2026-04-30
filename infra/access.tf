@@ -1,5 +1,5 @@
 # =============================================================================
-# Kynes MAP — Zero Trust Access (Admin UI + API Protection)
+# Concierge AI — Zero Trust Access (Admin UI + API Protection)
 # =============================================================================
 # Protects the admin dashboard and API endpoints using Cloudflare Access.
 # Requires a zone and domain to be configured.
@@ -21,10 +21,16 @@ resource "cloudflare_zero_trust_access_application" "admin_ui" {
   same_site_cookie_attribute = "lax"
 
   allowed_idps = var.access_allowed_idps
+
+  # Bind the email domain policy to this application
+  policies = [{
+    id         = cloudflare_zero_trust_access_policy.admin_email_domain[0].id
+    precedence = 1
+  }]
 }
 
 # ---------------------------------------------------------------------------
-# Access Policy — Allow email domain
+# Access Policy — Allow email domain (reusable, bound to app via `policies`)
 # ---------------------------------------------------------------------------
 resource "cloudflare_zero_trust_access_policy" "admin_email_domain" {
   count      = var.zone_id != "" ? 1 : 0

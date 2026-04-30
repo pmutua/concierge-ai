@@ -1,5 +1,5 @@
 # =============================================================================
-# Kynes MAP — KV Namespaces
+# Concierge AI — KV Namespaces
 # =============================================================================
 
 resource "cloudflare_workers_kv_namespace" "cache_kv" {

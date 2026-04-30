@@ -1,4 +1,4 @@
-# Kynes MAP — Infrastructure Makefile
+# Concierge AI — Infrastructure Makefile
 # Usage: cd infra && make <target>
 
 SHELL := /bin/bash
@@ -59,7 +59,7 @@ secrets: ## Set worker secrets via wrangler (interactive)
 	cd ../packages/worker && \
 		npx wrangler secret put WHATSAPP_VERIFY_TOKEN && \
 		npx wrangler secret put WHATSAPP_API_TOKEN && \
-		npx wrangler secret put KYNES_INTERNAL_SECRET && \
+		npx wrangler secret put CONCIERGE_INTERNAL_SECRET && \
 		npx wrangler secret put LANGOPAY_A2A_SECRET && \
 		npx wrangler secret put CF_ACCESS_TEAM_DOMAIN && \
 		npx wrangler secret put CF_ACCESS_AUD
@@ -72,6 +72,13 @@ wrangler-ids: output-json ## Print wrangler.jsonc resource IDs from terraform ou
 	@echo "├──────────────────────────────────────────────────┤"
 	@$(TF) output -json | python3 -c "import json,sys;o=json.load(sys.stdin);[print(f'│  {k}: {v[\"value\"]}') for k,v in o.items() if k.endswith('_id') or k.endswith('_name')]"
 	@echo "└──────────────────────────────────────────────────┘"
+
+inject: ## Auto-patch wrangler.jsonc with terraform output IDs
+	bash scripts/inject-tf-outputs.sh
+
+deploy: inject ## Full deploy: inject IDs → migrate D1 → deploy worker
+	cd ../packages/worker && npx wrangler d1 migrations apply concierge-platform --remote
+	cd ../packages/worker && npx wrangler deploy
 
 clean: ## Remove local terraform state and plan files
 	rm -f tfplan

@@ -5,7 +5,7 @@
 # =============================================================================
 
 environment = "production"
-worker_name = "kynes-map"
+worker_name = "concierge-ai"
 
 # Fill in from Cloudflare dashboard
 cloudflare_api_token  = ""
@@ -20,8 +20,8 @@ access_allowed_email_domain = ""
 
 # R2 CORS — production origins only
 r2_cors_origins = [
-  "https://app.kynes.app",
-  "https://api.kynes.app"
+  "https://app.concierge-ai.app",
+  "https://api.concierge-ai.app"
 ]
 
 # Monitoring — required for production
@@ -31,5 +31,19 @@ notification_email       = ""
 # Secrets — use `wrangler secret put` in CI/CD, not tfvars
 # whatsapp_verify_token = ""
 # whatsapp_api_token    = ""
-# kynes_internal_secret = ""
+# concierge_internal_secret = ""
 # langopay_a2a_secret   = ""
+# daraja_consumer_key   = ""
+# daraja_consumer_secret = ""
+# daraja_shortcode      = ""
+# daraja_passkey        = ""
+# daraja_callback_secret = ""
+# telegram_bot_token    = ""
+# paystack_secret_key   = ""
+# event_bridge_secret   = ""
+
+# Rate limiting — ban in production (actually block abusers)
+rate_limit_action_mode = "ban"
+
+# Event-Bridge Worker
+# event_bridge_custom_domain = "events.concierge-ai.app"

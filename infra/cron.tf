@@ -1,16 +1,11 @@
 # =============================================================================
-# Kynes MAP — Worker Cron Triggers
+# Concierge AI — Worker Cron Triggers
 # =============================================================================
-# Scheduled tasks for the worker. These trigger the worker's scheduled()
-# handler at specified intervals.
+# REMOVED: Cron schedules are managed exclusively in wrangler.jsonc to avoid
+# duplication and drift. Wrangler always overwrites Terraform-managed crons
+# on deploy, making this file a no-op.
+#
+# Current schedules (in packages/worker/wrangler.jsonc):
+#   - "0 3 * * *"    → Daily reminder engine
+#   - "*/5 * * * *"  → Autonomous payment reconciliation
 # =============================================================================
-
-resource "cloudflare_workers_cron_trigger" "daily_analytics" {
-  account_id  = var.cloudflare_account_id
-  script_name = var.worker_name
-
-  schedules = [
-    { cron = "0 3 * * *" },    # Daily at 03:00 UTC — aggregate analytics
-    { cron = "*/15 * * * *" }, # Every 15 min — health check
-  ]
-}
