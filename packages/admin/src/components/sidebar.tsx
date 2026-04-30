@@ -37,7 +37,7 @@ export function Sidebar() {
           K
         </div>
         <div>
-          <div className="text-sm font-semibold">Kynes Platform</div>
+          <div className="text-sm font-semibold">Concierge Platform</div>
           <div className="text-xs text-muted">Admin Console</div>
         </div>
       </div>
@@ -65,7 +65,7 @@ export function Sidebar() {
 
       <div className="border-t border-border p-4">
         <div className="text-xs text-muted">Platform Owner</div>
-        <div className="text-sm font-medium truncate">admin@kynes.co</div>
+        <div className="text-sm font-medium truncate">admin@concierge.co</div>
       </div>
     </aside>
   );
