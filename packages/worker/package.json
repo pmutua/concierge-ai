@@ -1,7 +1,7 @@
 {
-  "name": "@kynes/worker",
+  "name": "@concierge/worker",
   "version": "0.1.0",
-  "description": "Kynes MAP — Cloudflare Worker backend",
+  "description": "Concierge AI — Cloudflare Worker backend",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,8 +13,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "echo 'lint: no-op (add eslint config)'",
     "clean": "rimraf dist .wrangler",
-    "db:migrate:local": "wrangler d1 execute kynes-platform --local --file=migrations/0001_initial_schema.sql && wrangler d1 execute kynes-platform --local --file=migrations/0002_payments_schema.sql && wrangler d1 execute kynes-platform --local --file=migrations/0003_security_hardening.sql && wrangler d1 execute kynes-platform --local --file=migrations/0004_scheduled_payments.sql && wrangler d1 execute kynes-platform --local --file=migrations/0005_paystack_billing.sql",
-    "db:migrate:remote": "wrangler d1 execute kynes-platform --remote --file=migrations/0001_initial_schema.sql && wrangler d1 execute kynes-platform --remote --file=migrations/0002_payments_schema.sql && wrangler d1 execute kynes-platform --remote --file=migrations/0003_security_hardening.sql && wrangler d1 execute kynes-platform --remote --file=migrations/0004_scheduled_payments.sql && wrangler d1 execute kynes-platform --remote --file=migrations/0005_paystack_billing.sql",
+    "db:migrate:local": "wrangler d1 execute concierge-platform --local --file=migrations/0001_initial_schema.sql && wrangler d1 execute concierge-platform --local --file=migrations/0002_payments_schema.sql && wrangler d1 execute concierge-platform --local --file=migrations/0003_security_hardening.sql && wrangler d1 execute concierge-platform --local --file=migrations/0004_scheduled_payments.sql && wrangler d1 execute concierge-platform --local --file=migrations/0005_paystack_billing.sql",
+    "db:migrate:remote": "wrangler d1 execute concierge-platform --remote --file=migrations/0001_initial_schema.sql && wrangler d1 execute concierge-platform --remote --file=migrations/0002_payments_schema.sql && wrangler d1 execute concierge-platform --remote --file=migrations/0003_security_hardening.sql && wrangler d1 execute concierge-platform --remote --file=migrations/0004_scheduled_payments.sql && wrangler d1 execute concierge-platform --remote --file=migrations/0005_paystack_billing.sql",
     "tail": "wrangler tail"
   },
   "dependencies": {

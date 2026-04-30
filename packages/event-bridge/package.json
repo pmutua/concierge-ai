@@ -1,5 +1,5 @@
 {
-  "name": "@kynes/event-bridge",
+  "name": "@concierge/event-bridge",
   "version": "0.1.0",
   "private": true,
   "scripts": {

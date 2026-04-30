@@ -51,3 +51,6 @@ infra/.terraform.lock.hcl
 
 # Turbo
 .turbo/
+
+# Deprecated packages
+packages/hq/
