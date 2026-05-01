@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import {
   Search,
   Filter,
@@ -9,11 +9,13 @@ import {
   Loader2,
   AlertTriangle,
   Scale,
+  HelpCircle,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import {
   Select,
   SelectContent,
@@ -91,7 +93,7 @@ export default function Payments() {
     URL.revokeObjectURL(url);
   };
 
-  const filtered = (transactions ?? []).filter((t) => {
+  const filtered = useMemo(() => (transactions ?? []).filter((t) => {
     const matchSearch =
       !search ||
       t.customerName.toLowerCase().includes(search.toLowerCase()) ||
@@ -99,15 +101,17 @@ export default function Payments() {
       (t.mpesaReceipt ?? "").toLowerCase().includes(search.toLowerCase());
     const matchStatus = statusFilter === "all" || t.status === statusFilter;
     return matchSearch && matchStatus;
-  });
+  }), [transactions, search, statusFilter]);
 
-  const completedCount = (transactions ?? []).filter((t) => t.status === "completed").length;
-  const failedCount = (transactions ?? []).filter((t) => t.status === "failed").length;
-  const totalVolume = (transactions ?? []).reduce((sum, t) => sum + t.amount, 0);
-  const successRate = (transactions ?? []).length
-    ? Math.round((completedCount / (transactions ?? []).length) * 100)
-    : 0;
-  const avgAmount = (transactions ?? []).length ? totalVolume / (transactions ?? []).length : 0;
+  const { completedCount, failedCount, totalVolume, successRate, avgAmount } = useMemo(() => {
+    const txs = transactions ?? [];
+    const completed = txs.filter((t) => t.status === "completed").length;
+    const failed = txs.filter((t) => t.status === "failed").length;
+    const volume = txs.reduce((sum, t) => sum + t.amount, 0);
+    const rate = txs.length ? Math.round((completed / txs.length) * 100) : 0;
+    const avg = txs.length ? volume / txs.length : 0;
+    return { completedCount: completed, failedCount: failed, totalVolume: volume, successRate: rate, avgAmount: avg };
+  }, [transactions]);
 
   return (
     <div className="space-y-6">
@@ -132,19 +136,49 @@ export default function Payments() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Card>
           <CardContent className="pt-4 pb-3">
-            <p className="text-xs text-muted-foreground">Total volume</p>
+            <div className="flex items-center justify-between">
+              <p className="text-xs text-muted-foreground">Total volume</p>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <HelpCircle className="h-3 w-3 text-muted-foreground/50 cursor-help" />
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-[200px]">
+                  Sum of all M-Pesa payments received. Includes completed and pending
+                </TooltipContent>
+              </Tooltip>
+            </div>
             <p className="text-lg font-semibold text-mpesa">{formatKES(totalVolume)}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-4 pb-3">
-            <p className="text-xs text-muted-foreground">Success rate</p>
+            <div className="flex items-center justify-between">
+              <p className="text-xs text-muted-foreground">Success rate</p>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <HelpCircle className="h-3 w-3 text-muted-foreground/50 cursor-help" />
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-[200px]">
+                  % of STK pushes that completed. Below 85% may indicate connectivity issues
+                </TooltipContent>
+              </Tooltip>
+            </div>
             <p className="text-lg font-semibold">{successRate}%</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-4 pb-3">
-            <p className="text-xs text-muted-foreground">Average payment</p>
+            <div className="flex items-center justify-between">
+              <p className="text-xs text-muted-foreground">Average payment</p>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <HelpCircle className="h-3 w-3 text-muted-foreground/50 cursor-help" />
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-[200px]">
+                  Mean transaction value. Use this to gauge your typical guest spend
+                </TooltipContent>
+              </Tooltip>
+            </div>
             <p className="text-lg font-semibold">{formatKES(avgAmount)}</p>
           </CardContent>
         </Card>
@@ -158,6 +192,7 @@ export default function Payments() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
+            aria-label="Search payments"
           />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
