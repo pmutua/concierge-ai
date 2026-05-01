@@ -96,17 +96,15 @@ daraja.post("/callback", async (c) => {
 
   const status = resultCode === 0 ? "completed" : "failed";
 
-  await c.env.PLATFORM_DB.prepare(
-    "UPDATE payment_transactions SET status = ?, raw_payload = ?, updated_at = datetime('now') WHERE id = ?",
-  )
-    .bind(status, JSON.stringify(payload), transaction.id)
-    .run();
-
-  await c.env.PLATFORM_DB.prepare(
-    "UPDATE payment_intents SET status = ?, updated_at = datetime('now') WHERE id = ?",
-  )
-    .bind(status, transaction.intent_id)
-    .run();
+  // Atomic batch: update transaction + intent together to prevent inconsistent state
+  await c.env.PLATFORM_DB.batch([
+    c.env.PLATFORM_DB.prepare(
+      "UPDATE payment_transactions SET status = ?, raw_payload = ?, updated_at = datetime('now') WHERE id = ?",
+    ).bind(status, JSON.stringify(payload), transaction.id),
+    c.env.PLATFORM_DB.prepare(
+      "UPDATE payment_intents SET status = ?, updated_at = datetime('now') WHERE id = ?",
+    ).bind(status, transaction.intent_id),
+  ]);
 
   await c.env.PLATFORM_DB.prepare(
     `INSERT INTO payment_events (id, intent_id, transaction_id, tenant_id, event_type, status, message, metadata)

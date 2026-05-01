@@ -104,7 +104,7 @@ export async function analyzeChurnRisk(
         `Churn risk "${riskLevel}" (score ${Math.min(100, totalScore)}/100). ${recommendedAction}`,
       )
       .run()
-      .catch(() => {});
+      .catch((err) => log("warn", "Failed to persist churn decision", { subscriberId, error: String(err) }));
   }
 
   return result;

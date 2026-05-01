@@ -160,7 +160,7 @@ export async function scoreLead(
       `Lead scored ${score}/100 → stage "${stage}". Signals: ${signals.keyPhrases.join(", ")}`,
     )
     .run()
-    .catch(() => {});
+    .catch((err) => log("warn", "Failed to persist lead decision", { subscriberId, error: String(err) }));
 
   return {
     leadId,

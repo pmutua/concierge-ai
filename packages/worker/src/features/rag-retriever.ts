@@ -96,7 +96,7 @@ async function searchFAQs(
     )
       .bind(...matchedIds)
       .run()
-      .catch(() => {});
+      .catch((err) => log("warn", "Failed to bump FAQ usage_count", { error: String(err) }));
   }
 
   return scored.map((f) => `Q: ${f.question}\nA: ${f.answer}`);
