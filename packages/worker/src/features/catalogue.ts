@@ -296,7 +296,7 @@ interface ChannelCatalogueMessage {
   channel: string;
   text: string;
   replyMarkup?: unknown;
-  items?: Array<{ text: string; replyMarkup?: unknown }>;
+  items?: Array<{ text: string; replyMarkup?: unknown; photoUrl?: string }>;
 }
 
 function formatTelegramCatalogue(items: CatalogueItem[], tenantName: string): ChannelCatalogueMessage {
@@ -309,17 +309,44 @@ function formatTelegramCatalogue(items: CatalogueItem[], tenantName: string): Ch
     categories.set(cat, existing);
   }
 
-  const lines = [`🏪 <b>${tenantName} — Products</b>`, ""];
-
-  const buttons: Array<Array<{ text: string; callback_data: string }>> = [];
+  // Build per-item photo cards for items with images
+  const photoCards: Array<{ text: string; replyMarkup?: unknown; photoUrl?: string }> = [];
+  const textLines = [`🏪 <b>${tenantName} — Products</b>`, ""];
 
   for (const [category, catItems] of categories) {
-    lines.push(`<b>${category}</b>`);
+    textLines.push(`<b>${category}</b>`);
     for (const item of catItems.slice(0, 8)) {
       const price = `KES ${item.price.toLocaleString("en-KE")}`;
       const stockTag = item.status === "out_of_stock" ? " ❌ Out of stock" : "";
-      lines.push(`  • ${item.name} — ${price}${stockTag}`);
+      textLines.push(`  • ${item.name} — ${price}${stockTag}`);
 
+      if (item.imageR2Key && item.status === "active") {
+        const caption = `<b>${item.name}</b>\n${price}${item.description ? `\n${item.description}` : ""}`;
+        photoCards.push({
+          text: caption,
+          photoUrl: item.imageR2Key,
+          replyMarkup: { inline_keyboard: [
+            [{ text: `💰 Book ${item.name}`, callback_data: `cat_buy_${item.id}` }],
+          ]},
+        });
+      }
+    }
+    textLines.push("");
+  }
+
+  // If we have photo cards, return them as separate items
+  if (photoCards.length > 0) {
+    return {
+      channel: "telegram",
+      text: textLines.join("\n"),
+      items: photoCards,
+    };
+  }
+
+  // Fallback: text-only with buttons
+  const buttons: Array<Array<{ text: string; callback_data: string }>> = [];
+  for (const [, catItems] of categories) {
+    for (const item of catItems.slice(0, 8)) {
       if (item.status === "active") {
         buttons.push([
           { text: `💰 ${item.name}`, callback_data: `cat_buy_${item.id}` },
@@ -327,16 +354,12 @@ function formatTelegramCatalogue(items: CatalogueItem[], tenantName: string): Ch
         ]);
       }
     }
-    lines.push("");
   }
-
-  // Limit to 8 button rows (Telegram limit)
-  const limitedButtons = buttons.slice(0, 8);
 
   return {
     channel: "telegram",
-    text: lines.join("\n"),
-    replyMarkup: limitedButtons.length > 0 ? { inline_keyboard: limitedButtons } : undefined,
+    text: textLines.join("\n"),
+    replyMarkup: buttons.length > 0 ? { inline_keyboard: buttons.slice(0, 8) } : undefined,
   };
 }
 

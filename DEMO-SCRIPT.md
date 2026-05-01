@@ -42,20 +42,29 @@ Show the **Before vs After** comparison:
 5. Show M-Pesa STK push notification (sandbox)
 6. Show receipt generated in chat
 
+**Edge cases to demo if asked:**
+- Send a sticker → bot replies "I can only process text messages right now"
+- Spam 13 messages quickly → bot replies "You're sending messages too quickly"
+- Send from a group → silently ignored (bot only works in private chat)
+
 ### Flow 3: Agentic Dashboard (30s)
 
-1. Switch to browser → open **Agent Chat** (`/agent`)
+1. Switch to browser → open **Dashboard** (`/dashboard`)
+   - Highlight: SSE "Live" indicator (green dot), tooltip on KPI cards explaining each metric
+   - Show actionable insight bar: "Payment success rate is 78% — check failed transactions"
+2. Switch to **Agent Chat** (`/agent`)
    - Show owner talking to AI: "Check availability for this weekend"
    - Highlight inline tool-call cards (Availability Check → result)
-2. Switch to **Workflows** (`/workflows`)
+3. Switch to **Workflows** (`/workflows`)
    - Show the active booking pipeline with step progress (Search ✓ → Select ✓ → Pay ⏳ → Confirm)
-3. Switch to **Approvals** (`/approvals`)
+4. Switch to **Approvals** (`/approvals`)
    - Show escalated item: "Large payment — KES 34,000"
+   - Hover risk badge → tooltip explains "Flagged for review — amount exceeds KES 15,000"
    - Show AI recommendation + one-click Approve/Reject (calls real API)
-4. Switch to **Billing** (`/billing`)
+5. Switch to **Billing** (`/billing`)
    - Show plan selection → Paystack inline popup
-5. Quick flash: **Live Activity** (`/live`) — real-time SSE event feed
-6. Show **Reconciliation** (in Payments or admin API):
+6. Quick flash: **Live Activity** (`/live`) — real-time SSE event feed
+7. Show **Reconciliation** (in Payments or admin API):
    - Explain: "Cron runs every 5 minutes, auto-matches payments to bookings"
    - Show `/admin/tenants/:id/reconciliation/summary` — matched vs disputed
    - Show dispute resolution: owner marks unmatched payment as valid
@@ -104,5 +113,5 @@ Show the `.codex/` folder:
 
 - **"Why not just use ChatGPT?"** — "ChatGPT can't collect payments, doesn't integrate with M-Pesa, doesn't have tenant isolation for multi-hotel deployment, and doesn't persist conversation state."
 - **"How does Codex compare to Copilot?"** — "Copilot suggests lines. Codex builds features end-to-end: plans, implements, tests, reviews — autonomously in a sandbox. I configure the guardrails, it ships the code."
-- **"What about security?"** — "Tenant isolation at DB + route + DO level. Never store PINs. Parameterized queries only. Webhook signature verification. 112 tests including security-focused ones."
+- **"What about security?"** — "Tenant isolation at DB + route + DO level. Never store PINs. Parameterized queries only. Webhook signature verification. Per-chat rate limiting on Telegram. E.164 phone validation. Atomic D1 batch for payment state updates. 112 tests including security-focused ones."
 - **"Cost to run?"** — "Cloudflare Workers free tier handles 100K requests/day. D1 is free up to 5GB. Total: ~$0/month for a single hotel, $5/month at scale."

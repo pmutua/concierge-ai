@@ -113,7 +113,7 @@ The admin portal is a React SPA (`packages/ui`) for **hotel owners** to manage t
 |---|---|---|
 | Login | `/login` | Email-only login; matches to tenant, redirects to dashboard or onboarding |
 | Onboarding | `/onboarding` | 5-step wizard to create a new tenant |
-| Dashboard | `/dashboard` | KPI cards (customers, conversations, payments, response time) + refresh + setup checklist for new tenants |
+| Dashboard | `/dashboard` | KPI cards with tooltips (customers, conversations, payments, response time) + SSE live indicator + actionable insights bar + setup checklist for new tenants |
 | Agent Chat | `/agent` | Direct streaming chat with Concierge AI; inline tool-call visualization; workflow progress; approval cards |
 | Workflows | `/workflows` | Scalable workflow list (150+ items): Load More pagination, search, 4 filter tabs, stats bar, compact rows with step progress bars, priority sorting |
 | Approvals | `/approvals` | Scalable approval queue: Load More, search, risk badges, AI recommendations, priority sort (high risk first), inline approve/reject |
@@ -134,12 +134,17 @@ The admin portal is a React SPA (`packages/ui`) for **hotel owners** to manage t
 
 - **Agentic Chat** — Owner chats directly with AI, sees tool calls (availability check, payment processing) rendered as inline cards
 - **Workflow Visualization** — 150+ active booking pipelines with Load More pagination, search, filters, compact collapsible rows with step progress bars
-- **Human-in-the-Loop Approvals** — AI escalates high-value decisions (payments > threshold, refunds, complaints) to scalable owner queue with risk badges and AI recommendations
-- **Live Activity Feed** — Real-time SSE events from event-bridge showing bookings, payments, messages
+- **Human-in-the-Loop Approvals** — AI escalates high-value decisions (payments > threshold, refunds, complaints) to scalable owner queue with risk badges, AI recommendations, and contextual tooltips
+- **Live Activity Feed** — Real-time SSE events from event-bridge showing bookings, payments, messages with connection status indicator (Live/Connecting/Offline)
+- **Actionable Dashboard Insights** — Contextual nudges when metrics need attention (low payment success rate, high escalations, low AI resolution) with direct links to fix
+- **Contextual Tooltips** — Every KPI card and metric explains what it means and when to act (via Radix tooltip on hover)
 - **Guest Chat Widget** — Floating chat bubble on landing page — guests book rooms without login, identify by phone number for M-Pesa
+- **React Error Boundary** — App-level error boundary in Shell catches crashes gracefully with reload option
 - **Toast notifications** — success/error/info feedback (auto-dismiss 4s)
 - **Skeleton loading** — CardSkeleton, ListSkeleton, ChatSkeleton placeholders
 - **Mobile responsive** — Payments and Customers tables switch to card layout on small screens
+- **Accessibility** — `aria-label` on all search inputs, `focus-visible` outlines, `prefers-reduced-motion` support
+- **Performance** — `useMemo` on expensive filter/stats calculations, debounced search inputs
 - **Test Assistant** — Floating chat widget lets owners preview their AI assistant (calls public `/api/chat/:slug` endpoint)
 - **Sidebar persistence** — Collapse state saved to localStorage
 - **Auth persistence** — User, token, and tenant state persists to localStorage (`concierge:user`, `concierge:token`, `concierge:tenant`)
@@ -234,6 +239,20 @@ Seeded via migration `0006_seed_test_data.sql`. Use for end-to-end testing.
 | Bot | `@conciergeSME_bot` |
 | Bot ID | `8753942766` |
 | Webhook | `https://concierge-ai.pmutua.workers.dev/webhooks/telegram` |
+
+#### Telegram Edge Case Handling
+
+| Edge Case | Behavior |
+|---|---|
+| Group/supergroup messages | Silently ignored (private chats only) |
+| Edited messages | Ignored to prevent duplicate processing |
+| Non-text messages (sticker, voice, photo, video, doc) | Friendly reply: "I can only process text messages" |
+| Empty/whitespace messages | Silently dropped |
+| Messages > 2000 chars | Polite rejection with length hint |
+| Invalid phone numbers | E.164 validation before storing for M-Pesa |
+| KV write failures (session/phone) | User-friendly error + retry guidance |
+| Rate limiting | 12 messages/minute per chat via CACHE_KV |
+| Webhook signature | Constant-time comparison on `X-Telegram-Bot-Api-Secret-Token` |
 
 ### Test Business
 

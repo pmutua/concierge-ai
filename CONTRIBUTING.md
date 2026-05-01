@@ -6,7 +6,7 @@
 git clone <repo-url>
 cd concierge-ai
 npm ci                    # Install all workspace dependencies
-npm test                  # Run 91 tests — must all pass
+npm test                  # Run 112 tests — must all pass
 npm run typecheck         # TypeScript strict — zero errors
 ```
 
@@ -55,7 +55,7 @@ Every change must pass:
 
 1. `npm run typecheck --workspace=@concierge/worker` — exit 0
 2. `npm run typecheck --workspace=@concierge/ui` — exit 0
-3. `npm test --workspace=@concierge/worker` — all 91+ tests pass
+3. `npm test --workspace=@concierge/worker` — all 112+ tests pass
 
 ## Code Standards
 
