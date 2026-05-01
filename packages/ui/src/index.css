@@ -105,6 +105,21 @@ body {
   40% { transform: translateY(-4px); }
 }
 
+/* Focus-visible rings for keyboard navigation */
+:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+/* Reduced motion — respect user preferences */
+@media (prefers-reduced-motion: reduce) {
+  .animate-bounce,
+  .animate-spin,
+  .animate-pulse {
+    animation: none !important;
+  }
+}
+
 /* Destructive/warning badge variants */
 [data-variant="success"] {
   color: var(--color-success);

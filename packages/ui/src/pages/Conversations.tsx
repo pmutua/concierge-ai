@@ -128,6 +128,7 @@ export default function Conversations() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
+            aria-label="Search conversations"
           />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>

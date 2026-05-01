@@ -11,7 +11,6 @@ import { Link } from "react-router-dom";
 import {
   Send,
   Bot,
-  Loader2,
   Star,
   Wifi,
   Coffee,
@@ -176,8 +175,27 @@ function ChatPanel() {
         {sending && (
           <div className="flex justify-start">
             <div className="bg-muted rounded-xl px-3 py-2 rounded-bl-sm">
-              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              <div className="flex gap-1">
+                <span className="h-2 w-2 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: "0ms" }} />
+                <span className="h-2 w-2 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: "150ms" }} />
+                <span className="h-2 w-2 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: "300ms" }} />
+              </div>
             </div>
+          </div>
+        )}
+        {/* Suggestion chips for new conversations */}
+        {messages.length === 1 && !sending && (
+          <div className="flex flex-wrap gap-1.5 pt-2">
+            {["What rooms are available?", "Room prices?", "Is breakfast included?"].map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => { setInput(q); }}
+                className="rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:border-emerald-300 transition-colors"
+              >
+                {q}
+              </button>
+            ))}
           </div>
         )}
       </div>
@@ -190,6 +208,7 @@ function ChatPanel() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Niaje, mko na room ya usiku moja?"
+            aria-label="Message to booking assistant"
             className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-muted-foreground"
           />
           <button

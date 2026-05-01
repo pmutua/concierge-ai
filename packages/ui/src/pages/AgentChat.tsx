@@ -117,6 +117,53 @@ function formatToolName(name: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Typing indicator (animated dots)
+// ---------------------------------------------------------------------------
+function TypingIndicator() {
+  return (
+    <div className="flex items-center gap-1 px-1 py-0.5">
+      <span className="h-2 w-2 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: "0ms" }} />
+      <span className="h-2 w-2 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: "150ms" }} />
+      <span className="h-2 w-2 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: "300ms" }} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Suggestion chips — show common actions to reduce blank-page anxiety
+// ---------------------------------------------------------------------------
+const SUGGESTIONS = [
+  { label: "🛏️ Check availability", message: "What rooms are available tonight?" },
+  { label: "💰 Room prices", message: "What are your room prices?" },
+  { label: "📅 Make a booking", message: "I'd like to book a room" },
+  { label: "❓ Checkout policy", message: "What time is checkout?" },
+];
+
+function SuggestionChips({ onSelect }: { onSelect: (msg: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-2 justify-center py-3">
+      {SUGGESTIONS.map((s) => (
+        <button
+          key={s.label}
+          type="button"
+          onClick={() => onSelect(s.message)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted hover:border-primary/30 transition-colors"
+        >
+          {s.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Timestamp formatter
+// ---------------------------------------------------------------------------
+function formatTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+// ---------------------------------------------------------------------------
 // Workflow progress indicator
 // ---------------------------------------------------------------------------
 function WorkflowProgress({ steps }: { steps: WorkflowStep[] }) {
@@ -303,7 +350,7 @@ export default function AgentChat() {
     } catch {
       setMessages((prev) => prev.map((m) =>
         m.id === assistantId
-          ? { ...m, content: "Sorry, I couldn't process that request. Please try again.", isStreaming: false }
+          ? { ...m, content: "⚠️ Something went wrong. Check your connection and try again.", isStreaming: false }
           : m
       ));
     } finally {
@@ -344,7 +391,12 @@ export default function AgentChat() {
           <div>
             <h1 className="text-base font-semibold">Concierge AI</h1>
             <p className="text-xs text-muted-foreground">
-              {isStreaming ? "Thinking..." : "Ready • Powered by Llama 3.1"}
+              {isStreaming ? (
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-blue-500 animate-pulse" />
+                  Thinking...
+                </span>
+              ) : "Ready • Powered by Llama 3.1"}
             </p>
           </div>
         </div>
@@ -357,7 +409,7 @@ export default function AgentChat() {
       <div className="flex-1 overflow-y-auto py-4 space-y-4">
         {messages.map((msg) => (
           <div key={msg.id} className={cn(
-            "flex gap-3",
+            "group flex gap-3 items-start",
             msg.role === "user" ? "justify-end" : "justify-start"
           )}>
             {msg.role !== "user" && (
@@ -381,13 +433,8 @@ export default function AgentChat() {
               {/* Message text */}
               {msg.content && <p className="whitespace-pre-wrap">{msg.content}</p>}
 
-              {/* Streaming indicator */}
-              {msg.isStreaming && !msg.content && (
-                <div className="flex items-center gap-1.5 text-muted-foreground">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  <span className="text-xs">Processing...</span>
-                </div>
-              )}
+              {/* Streaming indicator — animated typing dots */}
+              {msg.isStreaming && !msg.content && <TypingIndicator />}
 
               {/* Approval card for payment tool calls */}
               {msg.toolCalls?.some((tc) => tc.name === "pay_deposit" && tc.status === "completed") && (
@@ -403,8 +450,16 @@ export default function AgentChat() {
                 <User className="h-4 w-4" />
               </div>
             )}
+            {/* Timestamp on hover */}
+            <span className="self-end text-[10px] text-muted-foreground/0 group-hover:text-muted-foreground/70 transition-colors select-none" title={new Date(msg.timestamp).toLocaleString()}>
+              {formatTime(msg.timestamp)}
+            </span>
           </div>
         ))}
+        {/* Suggestion chips when only welcome message exists */}
+        {messages.length === 1 && !isStreaming && (
+          <SuggestionChips onSelect={(msg) => { setInput(msg); }} />
+        )}
         <div ref={messagesEndRef} />
       </div>
 
@@ -420,8 +475,9 @@ export default function AgentChat() {
             placeholder="Ask about availability, bookings, payments..."
             disabled={isStreaming}
             className="flex-1"
+            aria-label="Message to Concierge AI"
           />
-          <Button type="submit" size="sm" disabled={isStreaming || !input.trim()}>
+          <Button type="submit" size="sm" disabled={isStreaming || !input.trim()} aria-label="Send message">
             {isStreaming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           </Button>
         </form>

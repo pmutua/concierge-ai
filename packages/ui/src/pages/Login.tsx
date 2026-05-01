@@ -15,7 +15,7 @@ export default function Login() {
   const token = useAuthStore((s) => s.token);
   const setUser = useAuthStore((s) => s.setUser);
   const setTenant = useAuthStore((s) => s.setTenant);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState("admin@savannahotel.test");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const { toast } = useToast();
@@ -34,7 +34,7 @@ export default function Login() {
       const { tenants } = await api.listTenants();
       const raw = tenants as unknown as Array<Record<string, unknown>>;
       const match = raw.find(
-        (t) => t.admin_email === email || t.adminEmail === email,
+        (t) => (t.admin_email === email || t.adminEmail === email) && t.domain_id === "hotel",
       );
 
       if (!match) {
@@ -99,8 +99,18 @@ export default function Login() {
             {loading ? "Loading..." : <>Continue <ArrowRight className="h-4 w-4 ml-2" /></>}
           </Button>
           <p className="text-xs text-center text-muted-foreground">
-            Enter your admin email to sign in to your business dashboard
+            Enter your hotel admin email to access the dashboard
           </p>
+          <div className="rounded-lg bg-muted/50 border border-border p-3 mt-2">
+            <p className="text-[10px] text-muted-foreground/70 font-medium mb-1">Demo credentials:</p>
+            <button
+              type="button"
+              onClick={() => setEmail("admin@savannahotel.test")}
+              className="text-[11px] text-primary hover:underline font-mono"
+            >
+              admin@savannahotel.test
+            </button>
+          </div>
         </CardContent>
       </Card>
     </div>

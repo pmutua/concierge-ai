@@ -68,6 +68,7 @@ export default function Customers() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="pl-9"
+          aria-label="Search customers"
         />
       </div>
 
