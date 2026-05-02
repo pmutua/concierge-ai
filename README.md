@@ -97,10 +97,18 @@ make inject
 cd ../packages/worker && npx wrangler deploy
 ```
 
+## CI/CD
+
+GitHub Actions runs `ci.yml` on pushes and PRs to `main`. It typechecks all packages, runs tests, builds the UI, and checks Prettier only on changed `ts`, `tsx`, `json`, and `md` files so unrelated historical formatting drift does not block focused changes. Deployment jobs run only from `main` pushes.
+
+`infrastructure.yml` is currently manual-only (`workflow_dispatch`); automatic push/PR triggers are disabled for now. A manual run can still validate Terraform without R2 backend credentials by running `terraform init -backend=false`; full backend `terraform plan` requires configured R2/Cloudflare secrets. Production `apply` is intentionally not triggered by the current manual workflow because the apply job is still gated to `main` push events.
+
+Use `.env.example` as the environment variable inventory for GitHub Actions secrets, Worker secrets, UI env vars, and Terraform variables. Keep real values in GitHub/Netlify/Cloudflare secret stores, not in committed files.
+
 ## Deployed Environment
 
-| Environment | Worker URL |
-|---|---|
+| Environment           | Worker URL                                |
+| --------------------- | ----------------------------------------- |
 | Development (sandbox) | `https://concierge-ai.pmutua.workers.dev` |
 
 ## Admin Portal (UI)
@@ -109,26 +117,26 @@ The admin portal is a React SPA (`packages/ui`) for **hotel owners** to manage t
 
 ### Pages
 
-| Page | Route | Description |
-|---|---|---|
-| Login | `/login` | Email-only login; matches to tenant, redirects to dashboard or onboarding |
-| Onboarding | `/onboarding` | 5-step wizard to create a new tenant |
-| Dashboard | `/dashboard` | KPI cards with tooltips (customers, conversations, payments, response time) + SSE live indicator + actionable insights bar + setup checklist for new tenants |
-| Agent Chat | `/agent` | Direct streaming chat with Concierge AI; inline tool-call visualization; workflow progress; approval cards |
-| Workflows | `/workflows` | Scalable workflow list (150+ items): Load More pagination, search, 4 filter tabs, stats bar, compact rows with step progress bars, priority sorting |
-| Approvals | `/approvals` | Scalable approval queue: Load More, search, risk badges, AI recommendations, priority sort (high risk first), inline approve/reject |
-| Conversations | `/conversations` | Split-pane: filterable list + message thread with test reply composer |
-| Customers | `/customers` | Searchable list with desktop table + mobile card layout |
-| Live Activity | `/live` | Real-time SSE event feed (bookings, payments, messages, alerts) with connection status |
-| Payments | `/payments` | Transaction list with status + date range filters, CSV export, mobile cards |
-| Knowledge Base | `/knowledge-base` | Tabbed: document upload (drag-and-drop, file picker + categories, R2 storage) + FAQ CRUD + third-party Connectors (Google Docs, Notion, Dropbox, HTTP) |
-| Channels | `/channels` | Channel configs (WhatsApp, Telegram, SMS, Web) with activate/suspend |
-| Leads | `/leads` | Lead pipeline management |
-| Analytics | `/analytics` | Period-selectable KPIs + area charts (Recharts) |
-| Billing | `/billing` | Plan comparison cards with upgrade confirmation dialog; Enterprise → mailto:sales@concierge-ai.co |
-| Settings | `/settings` | Tabbed: Business Info, Assistant config (tone, language, escalation sensitivity, max auto-payment), Branding, Notifications (with save) |
-| Landing | `/` | Public marketing page with guest chat widget — visitors can book rooms without login via floating chat bubble |
-| Hotel Demo | `/demo` | Public hotel booking showcase: room cards, amenities, embedded chat, CTA — demonstrates the guest booking experience end-to-end |
+| Page           | Route             | Description                                                                                                                                                  |
+| -------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Login          | `/login`          | Email-only login; matches to tenant, redirects to dashboard or onboarding                                                                                    |
+| Onboarding     | `/onboarding`     | 5-step wizard to create a new tenant                                                                                                                         |
+| Dashboard      | `/dashboard`      | KPI cards with tooltips (customers, conversations, payments, response time) + SSE live indicator + actionable insights bar + setup checklist for new tenants |
+| Agent Chat     | `/agent`          | Direct streaming chat with Concierge AI; inline tool-call visualization; workflow progress; approval cards                                                   |
+| Workflows      | `/workflows`      | Scalable workflow list (150+ items): Load More pagination, search, 4 filter tabs, stats bar, compact rows with step progress bars, priority sorting          |
+| Approvals      | `/approvals`      | Scalable approval queue: Load More, search, risk badges, AI recommendations, priority sort (high risk first), inline approve/reject                          |
+| Conversations  | `/conversations`  | Split-pane: filterable list + message thread with test reply composer                                                                                        |
+| Customers      | `/customers`      | Searchable list with desktop table + mobile card layout                                                                                                      |
+| Live Activity  | `/live`           | Real-time SSE event feed (bookings, payments, messages, alerts) with connection status                                                                       |
+| Payments       | `/payments`       | Transaction list with status + date range filters, CSV export, mobile cards                                                                                  |
+| Knowledge Base | `/knowledge-base` | Tabbed: document upload (drag-and-drop, file picker + categories, R2 storage) + FAQ CRUD + third-party Connectors (Google Docs, Notion, Dropbox, HTTP)       |
+| Channels       | `/channels`       | Channel configs (WhatsApp, Telegram, SMS, Web) with activate/suspend                                                                                         |
+| Leads          | `/leads`          | Lead pipeline management                                                                                                                                     |
+| Analytics      | `/analytics`      | Period-selectable KPIs + area charts (Recharts)                                                                                                              |
+| Billing        | `/billing`        | Plan comparison cards with upgrade confirmation dialog; Enterprise → mailto:sales@concierge-ai.co                                                            |
+| Settings       | `/settings`       | Tabbed: Business Info, Assistant config (tone, language, escalation sensitivity, max auto-payment), Branding, Notifications (with save)                      |
+| Landing        | `/`               | Public marketing page with guest chat widget — visitors can book rooms without login via floating chat bubble                                                |
+| Hotel Demo     | `/demo`           | Public hotel booking showcase: room cards, amenities, embedded chat, CTA — demonstrates the guest booking experience end-to-end                              |
 
 ### Key UI Features
 
@@ -151,14 +159,14 @@ The admin portal is a React SPA (`packages/ui`) for **hotel owners** to manage t
 
 ### Environment Variables (wrangler.jsonc)
 
-| Variable | Value |
-|---|---|
-| `ENVIRONMENT` | `development` |
-| `DARAJA_BASE_URL` | `https://sandbox.safaricom.co.ke` |
-| `DARAJA_ENV` | `sandbox` |
-| `DARAJA_TRANSACTION_TYPE` | `CustomerPayBillOnline` |
-| `TELEGRAM_API` | `https://api.telegram.org` |
-| `ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173` |
+| Variable                  | Value                                         |
+| ------------------------- | --------------------------------------------- |
+| `ENVIRONMENT`             | `development`                                 |
+| `DARAJA_BASE_URL`         | `https://sandbox.safaricom.co.ke`             |
+| `DARAJA_ENV`              | `sandbox`                                     |
+| `DARAJA_TRANSACTION_TYPE` | `CustomerPayBillOnline`                       |
+| `TELEGRAM_API`            | `https://api.telegram.org`                    |
+| `ALLOWED_ORIGINS`         | `http://localhost:3000,http://localhost:5173` |
 
 ### Secrets (set via `wrangler secret put`)
 
@@ -192,13 +200,13 @@ This project uses [OpenAI Codex](https://developers.openai.com/codex) with custo
 
 ### Available Agents
 
-| Agent | File | Purpose |
-|-------|------|---------|
-| `reviewer` | `.codex/agents/reviewer.toml` | Code review — correctness, security, tenant isolation, missing tests |
-| `test_writer` | `.codex/agents/test-writer.toml` | Writes Vitest tests following project patterns |
-| `explorer` | `.codex/agents/explorer.toml` | Read-only codebase exploration and context gathering |
+| Agent             | File                                 | Purpose                                                                          |
+| ----------------- | ------------------------------------ | -------------------------------------------------------------------------------- |
+| `reviewer`        | `.codex/agents/reviewer.toml`        | Code review — correctness, security, tenant isolation, missing tests             |
+| `test_writer`     | `.codex/agents/test-writer.toml`     | Writes Vitest tests following project patterns                                   |
+| `explorer`        | `.codex/agents/explorer.toml`        | Read-only codebase exploration and context gathering                             |
 | `docs_researcher` | `.codex/agents/docs-researcher.toml` | Up-to-date docs lookup for Hono, Cloudflare Workers, Vitest, React, and Tailwind |
-| `gitops` | `.codex/agents/gitops.toml` | Safe Git workflow, commit, PR readiness, and CI/CD troubleshooting |
+| `gitops`          | `.codex/agents/gitops.toml`          | Safe Git workflow, commit, PR readiness, and CI/CD troubleshooting               |
 
 ### How to Use (in Codex CLI or IDE)
 
@@ -229,13 +237,13 @@ Spawn one agent per concern: security (reviewer), tests (test_writer), architect
 
 ### Configuration
 
-| File | Purpose |
-|------|---------|
-| `.codex/config.toml` | Enables hooks, sets max 6 concurrent agents |
-| `.codex/setup.sh` | Sandbox bootstrap (installs deps, warms caches) |
-| `.codex/hooks.json` | Wires the Stop verification hook |
-| `AGENTS.md` | Primary instructions loaded by Codex for every task |
-| `CAPSTONE_SPEC.md` | Structured task spec — all P0–P3 tasks with Goal/Context/Constraints/Verification |
+| File                 | Purpose                                                                           |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `.codex/config.toml` | Enables hooks, sets max 6 concurrent agents                                       |
+| `.codex/setup.sh`    | Sandbox bootstrap (installs deps, warms caches)                                   |
+| `.codex/hooks.json`  | Wires the Stop verification hook                                                  |
+| `AGENTS.md`          | Primary instructions loaded by Codex for every task                               |
+| `CAPSTONE_SPEC.md`   | Structured task spec — all P0–P3 tasks with Goal/Context/Constraints/Verification |
 
 ## Test Hotel (Sandbox)
 
@@ -243,36 +251,36 @@ Seeded via migration `0006_seed_test_data.sql`. Use for end-to-end testing.
 
 ### Telegram Bot
 
-| Field | Value |
-|---|---|
-| Bot | `@conciergeSME_bot` |
-| Bot ID | `8753942766` |
+| Field   | Value                                                       |
+| ------- | ----------------------------------------------------------- |
+| Bot     | `@conciergeSME_bot`                                         |
+| Bot ID  | `8753942766`                                                |
 | Webhook | `https://concierge-ai.pmutua.workers.dev/webhooks/telegram` |
 
 #### Telegram Edge Case Handling
 
-| Edge Case | Behavior |
-|---|---|
-| Group/supergroup messages | Silently ignored (private chats only) |
-| Edited messages | Ignored to prevent duplicate processing |
-| Non-text messages (sticker, voice, photo, video, doc) | Friendly reply: "I can only process text messages" |
-| Empty/whitespace messages | Silently dropped |
-| Messages > 2000 chars | Polite rejection with length hint |
-| Invalid phone numbers | E.164 validation before storing for M-Pesa |
-| KV write failures (session/phone) | User-friendly error + retry guidance |
-| Rate limiting | 12 messages/minute per chat via CACHE_KV |
-| Webhook signature | Constant-time comparison on `X-Telegram-Bot-Api-Secret-Token` |
+| Edge Case                                             | Behavior                                                      |
+| ----------------------------------------------------- | ------------------------------------------------------------- |
+| Group/supergroup messages                             | Silently ignored (private chats only)                         |
+| Edited messages                                       | Ignored to prevent duplicate processing                       |
+| Non-text messages (sticker, voice, photo, video, doc) | Friendly reply: "I can only process text messages"            |
+| Empty/whitespace messages                             | Silently dropped                                              |
+| Messages > 2000 chars                                 | Polite rejection with length hint                             |
+| Invalid phone numbers                                 | E.164 validation before storing for M-Pesa                    |
+| KV write failures (session/phone)                     | User-friendly error + retry guidance                          |
+| Rate limiting                                         | 12 messages/minute per chat via CACHE_KV                      |
+| Webhook signature                                     | Constant-time comparison on `X-Telegram-Bot-Api-Secret-Token` |
 
 ### Test Business
 
-| Tenant ID | Name | Domain | Plan | Deep Link |
-|---|---|---|---|---|
-| `ten_hotel_01` | Savanna Hotel | hotel | starter | [t.me/conciergeSME_bot?start=savanna-hotel](https://t.me/conciergeSME_bot?start=savanna-hotel) |
+| Tenant ID      | Name          | Domain | Plan    | Deep Link                                                                                      |
+| -------------- | ------------- | ------ | ------- | ---------------------------------------------------------------------------------------------- |
+| `ten_hotel_01` | Savanna Hotel | hotel  | starter | [t.me/conciergeSME_bot?start=savanna-hotel](https://t.me/conciergeSME_bot?start=savanna-hotel) |
 
 ### Test Admin
 
-| Tenant | Admin | Email | Phone |
-|---|---|---|---|
+| Tenant        | Admin      | Email                   | Phone         |
+| ------------- | ---------- | ----------------------- | ------------- |
 | Savanna Hotel | John Kamau | admin@savannahotel.test | +254700100001 |
 
 ### End-to-End Test Steps
@@ -292,6 +300,7 @@ Invoke-RestMethod -Uri "https://concierge-ai.pmutua.workers.dev/api/health"
 # Verify hotel tenant
 Invoke-RestMethod -Uri "https://concierge-ai.pmutua.workers.dev/api/chat/savanna-hotel/info"
 ```
+
 ```
 
 ---
@@ -317,3 +326,4 @@ Invoke-RestMethod -Uri "https://concierge-ai.pmutua.workers.dev/api/chat/savanna
 ## License
 
 Proprietary — All rights reserved.
+```
