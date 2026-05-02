@@ -6,6 +6,29 @@ import type { AuditEntry } from "@/lib/types";
 import { Card, Badge } from "@/components/ui";
 import { timeAgo } from "@/lib/utils";
 
+/** Renders JSON metadata as readable key-value pills */
+function MetadataCell({ metadata, parsed }: { metadata: string; parsed: Record<string, unknown> }) {
+  const entries = Object.entries(parsed).filter(([, v]) => v !== undefined && v !== null && v !== "");
+  if (entries.length === 0) {
+    // Fallback for non-JSON or empty
+    const text = metadata?.slice(0, 100) || "—";
+    return <span className="text-muted-foreground">{text}</span>;
+  }
+  return (
+    <div className="flex flex-wrap gap-1">
+      {entries.map(([key, val]) => (
+        <span
+          key={key}
+          className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-1.5 py-0.5 text-[11px]"
+        >
+          <span className="font-medium text-gray-600">{key}:</span>
+          <span className="text-gray-900">{String(val)}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export default function AuditPage() {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -112,8 +135,8 @@ export default function AuditPage() {
                   <td className="p-3">
                     <Badge variant="default">{entry.resource_type}</Badge>
                   </td>
-                  <td className="p-3 text-xs text-muted max-w-xs truncate">
-                    {String(meta.type || entry.metadata?.slice(0, 80) || "")}
+                  <td className="p-3 text-xs text-muted max-w-xs">
+                    <MetadataCell metadata={entry.metadata} parsed={meta} />
                   </td>
                 </tr>
               );

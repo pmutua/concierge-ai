@@ -29,7 +29,15 @@ export default function Login() {
     setLoading(true);
     setError("");
     try {
-      setUser({ email, name: email.split("@")[0], role: "owner" }, "dev-token");
+      // Platform owner — system-level access, no tenant context needed
+      const isSysAdmin = email === "admin@concierge.co";
+      const role = isSysAdmin ? "platform_admin" : "owner";
+      setUser({ email, name: email.split("@")[0], role }, "dev-token");
+
+      if (isSysAdmin) {
+        navigate("/dashboard");
+        return;
+      }
 
       const { tenants } = await api.listTenants();
       const raw = tenants as unknown as Array<Record<string, unknown>>;
@@ -103,13 +111,22 @@ export default function Login() {
           </p>
           <div className="rounded-lg bg-muted/50 border border-border p-3 mt-2">
             <p className="text-[10px] text-muted-foreground/70 font-medium mb-1">Demo credentials:</p>
-            <button
-              type="button"
-              onClick={() => setEmail("admin@savannahotel.test")}
-              className="text-[11px] text-primary hover:underline font-mono"
-            >
-              admin@savannahotel.test
-            </button>
+            <div className="flex flex-col gap-1">
+              <button
+                type="button"
+                onClick={() => setEmail("admin@savannahotel.test")}
+                className="text-[11px] text-primary hover:underline font-mono text-left"
+              >
+                admin@savannahotel.test <span className="text-muted-foreground">(Hotel Owner)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEmail("admin@concierge.co")}
+                className="text-[11px] text-primary hover:underline font-mono text-left"
+              >
+                admin@concierge.co <span className="text-muted-foreground">(Platform Owner)</span>
+              </button>
+            </div>
           </div>
         </CardContent>
       </Card>

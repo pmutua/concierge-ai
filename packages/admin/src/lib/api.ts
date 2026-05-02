@@ -14,7 +14,7 @@ import type {
 } from "./types";
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || "https://concierge-ai.pmutua.workers.dev/api";
+  process.env.NEXT_PUBLIC_API_URL || "https://api.example.test/api";
 
 const TOKEN = process.env.NEXT_PUBLIC_ADMIN_TOKEN || "dev-token";
 
