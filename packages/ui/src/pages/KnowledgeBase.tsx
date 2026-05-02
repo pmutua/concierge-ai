@@ -495,6 +495,7 @@ export default function KnowledgeBase() {
                 value={docSearch}
                 onChange={(e) => setDocSearch(e.target.value)}
                 className="pl-9"
+                aria-label="Search knowledge base"
               />
             </div>
             <Select

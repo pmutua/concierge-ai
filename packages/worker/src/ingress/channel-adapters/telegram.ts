@@ -1,7 +1,7 @@
 // =============================================================================
 // Concierge AI — Telegram Channel Adapter (v3 — API 9.6 Optimizations)
 // =============================================================================
-// Platform-bot model: one @conciergeSME_bot, multi-tenant routing.
+// Platform-bot model: one @MyConcierge254Bot, multi-tenant routing.
 //
 // UX Features (v3):
 //   - Rich welcome with expandable how-it-works guide
@@ -19,7 +19,7 @@
 //   - /menu command for quick access to domain actions
 //
 // Subscriber journey:
-//   1. Opens t.me/ConciergeSME_bot?start={tenantSlug}
+//   1. Opens t.me/MyConcierge254Bot?start={tenantSlug}
 //   2. Bot receives /start {tenantSlug} → resolves tenant
 //   3. Session in SESSION_KV: tg:session:{chatId} → TelegramSession
 //   4. Subsequent messages → draft streaming → orchestrator → reply
@@ -43,6 +43,7 @@ import { generateCorrelationId, log } from "../../shared/utils";
 interface TelegramUpdate {
   update_id: number;
   message?: TelegramMessage;
+  edited_message?: TelegramMessage;
   callback_query?: {
     id: string;
     from: TelegramUser;
@@ -56,7 +57,17 @@ interface TelegramMessage {
   from?: TelegramUser;
   chat: { id: number; type: string; first_name?: string; last_name?: string; username?: string };
   date: number;
+  edit_date?: number;
   text?: string;
+  contact?: { phone_number: string; first_name: string; last_name?: string; user_id?: number };
+  sticker?: { emoji?: string };
+  voice?: { duration: number };
+  video?: { duration: number };
+  video_note?: { duration: number };
+  photo?: unknown[];
+  document?: { file_name?: string };
+  location?: { latitude: number; longitude: number };
+  forward_date?: number;
   reply_markup?: unknown;
 }
 
@@ -189,6 +200,114 @@ async function tgSendAction(env: Env, chatId: number, action: string = "typing")
   });
 }
 
+/** Send a photo with an optional caption and inline keyboard. */
+async function tgSendPhoto(
+  env: Env,
+  chatId: number,
+  photoUrl: string,
+  caption?: string,
+  options?: { replyMarkup?: unknown; protectContent?: boolean; showCaptionAboveMedia?: boolean },
+): Promise<{ ok: boolean; messageId?: number }> {
+  const body: Record<string, unknown> = {
+    chat_id: chatId,
+    photo: photoUrl,
+  };
+  if (caption) {
+    body.caption = caption;
+    body.parse_mode = "HTML";
+  }
+  if (options?.showCaptionAboveMedia) body.show_caption_above_media = true;
+  if (options?.replyMarkup) body.reply_markup = options.replyMarkup;
+  if (options?.protectContent) body.protect_content = true;
+
+  const res = await fetch(tgApi(env, "sendPhoto"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    log("error", "Telegram sendPhoto failed", { status: res.status, error: errText });
+    return { ok: false };
+  }
+
+  const result = (await res.json()) as { ok: boolean; result?: { message_id: number } };
+  return { ok: result.ok, messageId: result.result?.message_id };
+}
+
+/** Send a group of photos as an album (2-10 items). */
+async function tgSendMediaGroup(
+  env: Env,
+  chatId: number,
+  media: Array<{ url: string; caption?: string }>,
+): Promise<{ ok: boolean }> {
+  if (media.length < 2) return { ok: false };
+  const items = media.slice(0, 10).map((m, i) => ({
+    type: "photo" as const,
+    media: m.url,
+    ...(m.caption ? { caption: m.caption, parse_mode: "HTML" } : {}),
+    ...(i === 0 ? { show_caption_above_media: true } : {}),
+  }));
+
+  const res = await fetch(tgApi(env, "sendMediaGroup"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, media: items }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    log("error", "Telegram sendMediaGroup failed", { status: res.status, error: errText });
+    return { ok: false };
+  }
+  return { ok: true };
+}
+
+/** Send a venue (hotel location) with name and address. */
+async function tgSendVenue(
+  env: Env,
+  chatId: number,
+  venue: { latitude: number; longitude: number; title: string; address: string },
+  options?: { replyMarkup?: unknown },
+): Promise<{ ok: boolean }> {
+  const body: Record<string, unknown> = {
+    chat_id: chatId,
+    latitude: venue.latitude,
+    longitude: venue.longitude,
+    title: venue.title,
+    address: venue.address,
+  };
+  if (options?.replyMarkup) body.reply_markup = options.replyMarkup;
+
+  const res = await fetch(tgApi(env, "sendVenue"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return { ok: res.ok };
+}
+
+/** Send a reply keyboard (persistent keyboard below input). */
+function replyKeyboard(
+  buttons: string[][],
+  options?: { placeholder?: string; oneTime?: boolean; requestContact?: boolean },
+) {
+  return {
+    keyboard: buttons.map((row) =>
+      row.map((text) => {
+        if (options?.requestContact && text.includes("📱")) {
+          return { text, request_contact: true };
+        }
+        return { text };
+      }),
+    ),
+    resize_keyboard: true,
+    one_time_keyboard: options?.oneTime ?? false,
+    input_field_placeholder: options?.placeholder ?? "Type a message...",
+  };
+}
+
 async function tgAnswerCallback(
   env: Env,
   callbackQueryId: string,
@@ -273,7 +392,8 @@ const DOMAIN_META: Record<string, { emoji: string; label: string; quickActions: 
     quickActions: [
       { text: "🛏 Check Availability", data: "qa:check_availability" },
       { text: "💰 Prices & Rates", data: "qa:get_price" },
-      { text: "📅 Make a Booking", data: "qa:make_booking" },
+      { text: "� Browse Rooms", data: "qa:browse_rooms" },
+      { text: "�📅 Make a Booking", data: "qa:make_booking" },
       { text: "📍 Amenities & Info", data: "qa:amenities_query" },
     ],
   },
@@ -328,8 +448,10 @@ function quickActionsKeyboard(domainId: string, includeNav: boolean = true) {
 const INTENT_MESSAGES: Record<string, string> = {
   check_availability: "Do you have rooms available?",
   get_price: "What are your prices?",
+  browse_rooms: "Show me your rooms with photos",
   make_booking: "I'd like to make a booking",
   amenities_query: "What amenities do you have?",
+  request_airport_pickup: "I need an airport pickup, what are the options?",
   book_appointment: "I'd like to book an appointment",
   get_services: "What services do you offer and how much do they cost?",
   check_doctor_available: "Which doctors are available?",
@@ -403,23 +525,46 @@ async function handleStart(
   }
 
   // Create/update session
-  await setSession(chatId, {
-    tenantId: tenant.tenantId,
-    domainId: tenant.domainId,
-    tenantName: tenant.tenantName,
-    subscriberName: [user.first_name, user.last_name].filter(Boolean).join(" "),
-    startedAt: Date.now(),
-  }, env);
+  try {
+    await setSession(chatId, {
+      tenantId: tenant.tenantId,
+      domainId: tenant.domainId,
+      tenantName: tenant.tenantName,
+      subscriberName: [user.first_name, user.last_name].filter(Boolean).join(" "),
+      startedAt: Date.now(),
+    }, env);
+  } catch (err) {
+    log("warn", "Failed to create Telegram session", { chatId, error: String(err) });
+    await tgSend(env, chatId, `⚠️ Something went wrong connecting you. Please try again.`);
+    return;
+  }
 
   // --- Connected! Show domain-specific welcome ---
   const meta = getDomainMeta(tenant.domainId);
 
+  // Send welcome with inline quick actions
   await tgSend(env, chatId,
     `${meta.emoji} <b>Connected to ${esc(tenant.tenantName)}</b>\n\n` +
     `You can now chat directly with this ${meta.label.toLowerCase()}. ` +
     `Ask questions, make bookings, or pay — I'll handle everything.\n\n` +
     `What would you like to do?`,
     { replyMarkup: quickActionsKeyboard(tenant.domainId) },
+  );
+
+  // Also set a persistent reply keyboard for quick access without scrolling
+  await tgSend(env, chatId,
+    `<i>💡 Use the buttons below for quick access anytime:</i>`,
+    {
+      replyMarkup: replyKeyboard(
+        [
+          ["🛏 Rooms", "💰 Prices"],
+          ["📅 Book Now", "📍 Location"],
+          ["📱 Share My Number"],
+        ],
+        { placeholder: "Ask me anything about " + tenant.tenantName + "..." },
+      ),
+      disableNotification: true,
+    },
   );
 }
 
@@ -532,14 +677,20 @@ async function handleSwitch(chatId: number, env: Env): Promise<void> {
   const wasConnected = session ? esc(session.tenantName) : null;
   await deleteSession(chatId, env);
 
+  // Remove persistent reply keyboard and show category navigation
   await tgSend(env, chatId,
     wasConnected
       ? `Disconnected from <b>${wasConnected}</b>.\n\n<b>What would you like to do next?</b>`
       : `No active session.\n\n<b>What are you looking for?</b>`,
     {
-      replyMarkup: categoryKeyboard(),
+      replyMarkup: { remove_keyboard: true },
       disableNotification: true,
     },
+  );
+
+  await tgSend(env, chatId,
+    `<b>Browse businesses:</b>`,
+    { replyMarkup: categoryKeyboard() },
   );
 }
 
@@ -566,7 +717,7 @@ async function handleStatus(chatId: number, session: TelegramSession | null, env
         replyMarkup: inlineKb([
           [{ text: "📋 Quick Actions", callback_data: "cmd:menu", style: "primary" }],
           [
-            { text: "📋 Copy Link", copy_text: { text: `https://t.me/ConciergeSME_bot?start=${session.tenantId}` } },
+            { text: "📋 Copy Link", copy_text: { text: `https://t.me/MyConcierge254Bot?start=${session.tenantId}` } },
             { text: "🔄 Switch", callback_data: "cmd:switch", style: "danger" },
           ],
         ]),
@@ -641,6 +792,128 @@ async function handleHowToConnect(chatId: number, env: Env): Promise<void> {
   );
 }
 
+/** Send a visual room gallery — album format for multiple rooms, fallback to individual. */
+async function sendRoomGallery(chatId: number, tenantId: string, tenantName: string, env: Env): Promise<void> {
+  const rooms = await env.PLATFORM_DB.prepare(
+    `SELECT id, name, description, price, currency, image_r2_key
+     FROM catalogue_items
+     WHERE tenant_id = ? AND category = 'Rooms' AND status = 'active'
+     ORDER BY price ASC LIMIT 5`,
+  )
+    .bind(tenantId)
+    .all<{ id: string; name: string; description: string | null; price: number; currency: string; image_r2_key: string | null }>();
+
+  if (!rooms.results || rooms.results.length === 0) {
+    await tgSend(env, chatId,
+      `📸 No room photos available yet for <b>${esc(tenantName)}</b>.\n\nAsk me about rooms and I'll describe them!`,
+    );
+    return;
+  }
+
+  // Separate rooms with photos from those without
+  const withPhotos = rooms.results.filter((r) => r.image_r2_key);
+  const withoutPhotos = rooms.results.filter((r) => !r.image_r2_key);
+
+  // If 2+ rooms have photos, send as album (better UX — grouped in one message)
+  if (withPhotos.length >= 2) {
+    const albumMedia = withPhotos.map((room, i) => {
+      const price = `${room.currency} ${room.price.toLocaleString("en-KE")}`;
+      const caption = i === 0
+        ? `🏨 <b>${esc(tenantName)} — Our Rooms</b>\n\n` +
+          `🛏 <b>${esc(room.name)}</b> — ${price}/night${room.description ? `\n${esc(room.description)}` : ""}`
+        : `🛏 <b>${esc(room.name)}</b> — ${price}/night${room.description ? `\n${esc(room.description)}` : ""}`;
+      return { url: room.image_r2_key!, caption };
+    });
+
+    await tgSendMediaGroup(env, chatId, albumMedia);
+
+    // Follow up with booking buttons for each room
+    const bookingButtons: InlineBtn[][] = withPhotos.map((room) => [
+      { text: `📅 Book ${room.name}`, callback_data: `book_room_${room.id}`, style: "success" as const },
+    ]);
+    bookingButtons.push([
+      { text: "💬 Ask About Rooms", callback_data: "qa:check_availability", style: "primary" },
+    ]);
+
+    await tgSend(env, chatId,
+      `<b>Tap to book:</b>`,
+      { replyMarkup: inlineKb(bookingButtons), disableNotification: true },
+    );
+  } else {
+    // Fewer than 2 photos — send individually with captions above media
+    await tgSend(env, chatId,
+      `📸 <b>${esc(tenantName)} — Our Rooms</b>\n\nHere's what we have:`,
+      { disableNotification: true },
+    );
+
+    for (const room of withPhotos) {
+      const price = `${room.currency} ${room.price.toLocaleString("en-KE")}`;
+      const caption = `🏨 <b>${esc(room.name)}</b>\n💰 ${price}/night${room.description ? `\n\n${esc(room.description)}` : ""}`;
+
+      await tgSendPhoto(env, chatId, room.image_r2_key!, caption, {
+        showCaptionAboveMedia: true,
+        replyMarkup: inlineKb([[
+          { text: `📅 Book ${room.name}`, callback_data: `book_room_${room.id}`, style: "success" },
+          { text: `ℹ️ More Info`, callback_data: `cat_info_${room.id}` },
+        ]]),
+      });
+    }
+  }
+
+  // Send text-only cards for rooms without photos
+  for (const room of withoutPhotos) {
+    const price = `${room.currency} ${room.price.toLocaleString("en-KE")}`;
+    await tgSend(env, chatId,
+      `🛏 <b>${esc(room.name)}</b>\n💰 ${price}/night${room.description ? `\n\n${esc(room.description)}` : ""}`,
+      {
+        replyMarkup: inlineKb([[
+          { text: `📅 Book ${room.name}`, callback_data: `book_room_${room.id}`, style: "success" },
+        ]]),
+      },
+    );
+  }
+}
+
+/** Send hotel location from tenant config or default Nairobi coordinates. */
+async function sendHotelLocation(
+  chatId: number,
+  tenantId: string,
+  tenantName: string,
+  env: Env,
+): Promise<void> {
+  // Try to get location from tenant metadata (if stored)
+  const tenant = await env.PLATFORM_DB.prepare(
+    `SELECT metadata FROM tenants WHERE id = ?`,
+  ).bind(tenantId).first<{ metadata: string | null }>();
+
+  let lat = -1.2921; // Default: Nairobi CBD
+  let lon = 36.8219;
+  let address = "Nairobi, Kenya";
+
+  if (tenant?.metadata) {
+    try {
+      const meta = JSON.parse(tenant.metadata);
+      if (meta.latitude && meta.longitude) {
+        lat = meta.latitude;
+        lon = meta.longitude;
+      }
+      if (meta.address) address = meta.address;
+    } catch { /* use defaults */ }
+  }
+
+  await tgSendVenue(env, chatId, {
+    latitude: lat,
+    longitude: lon,
+    title: tenantName,
+    address,
+  }, {
+    replyMarkup: inlineKb([
+      [{ text: "🗺 Open in Maps", url: `https://www.google.com/maps?q=${lat},${lon}` }],
+      [{ text: "🚕 Request Airport Pickup", callback_data: "qa:request_airport_pickup", style: "primary" }],
+    ]),
+  });
+}
+
 // ==========================================================================
 // Adapter Implementation
 // ==========================================================================
@@ -674,6 +947,12 @@ export const telegramAdapter: ChannelAdapter = {
   async parseInbound(request: Request, env: Env): Promise<InboundMessage | null> {
     const update = (await request.json()) as TelegramUpdate;
 
+    // --- Ignore edited messages to prevent duplicate processing ---
+    if (update.edited_message) {
+      log("info", "Ignoring edited message", { chatId: update.edited_message.chat.id });
+      return null;
+    }
+
     // --- Callback queries (inline button taps) ---
     if (update.callback_query) {
       const cb = update.callback_query;
@@ -694,6 +973,13 @@ export const telegramAdapter: ChannelAdapter = {
             `First, connect to a business:\n\n<b>What are you looking for?</b>`,
             { replyMarkup: categoryKeyboard() },
           );
+          return null;
+        }
+
+        // Special: browse_rooms sends room gallery directly from catalogue
+        if (intentHint === "browse_rooms") {
+          await tgAnswerCallback(env, cb.id, "Loading rooms…");
+          await sendRoomGallery(chatId, session.tenantId, session.tenantName, env);
           return null;
         }
 
@@ -780,13 +1066,19 @@ export const telegramAdapter: ChannelAdapter = {
           return null;
         }
 
-        await setSession(chatId, {
-          tenantId: tenant.tenantId,
-          domainId: tenant.domainId,
-          tenantName: tenant.tenantName,
-          subscriberName: [user.first_name, user.last_name].filter(Boolean).join(" "),
-          startedAt: Date.now(),
-        }, env);
+        try {
+          await setSession(chatId, {
+            tenantId: tenant.tenantId,
+            domainId: tenant.domainId,
+            tenantName: tenant.tenantName,
+            subscriberName: [user.first_name, user.last_name].filter(Boolean).join(" "),
+            startedAt: Date.now(),
+          }, env);
+        } catch (err) {
+          log("warn", "Failed to create Telegram session via callback", { chatId, error: String(err) });
+          await tgSend(env, chatId, `⚠️ Something went wrong connecting you. Please try again.`);
+          return null;
+        }
 
         const meta = getDomainMeta(tenant.domainId);
         await tgSend(env, chatId,
@@ -794,7 +1086,58 @@ export const telegramAdapter: ChannelAdapter = {
           `What would you like to do?`,
           { replyMarkup: quickActionsKeyboard(tenant.domainId) },
         );
+
+        // Set persistent reply keyboard
+        await tgSend(env, chatId,
+          `<i>💡 Quick access buttons are now available below:</i>`,
+          {
+            replyMarkup: replyKeyboard(
+              [["🛏 Rooms", "💰 Prices"], ["📅 Book Now", "📍 Location"], ["📱 Share My Number"]],
+              { placeholder: "Ask me anything about " + tenant.tenantName + "..." },
+            ),
+            disableNotification: true,
+          },
+        );
         return null;
+      }
+
+      // --- Book room from gallery (book_room_{id}) ---
+      if (data.startsWith("book_room_")) {
+        const session = await getSession(chatId, env);
+        if (!session) {
+          await tgAnswerCallback(env, cb.id, "Connect to a hotel first");
+          return null;
+        }
+        await tgAnswerCallback(env, cb.id, "Starting booking…");
+        await tgSendAction(env, chatId);
+
+        const roomId = data.slice("book_room_".length);
+        const room = await env.PLATFORM_DB.prepare(
+          `SELECT name, price, currency FROM catalogue_items WHERE id = ? AND tenant_id = ?`,
+        ).bind(roomId, session.tenantId).first<{ name: string; price: number; currency: string }>();
+
+        const roomName = room ? room.name : "this room";
+        return {
+          correlationId: generateCorrelationId(),
+          channelType: "telegram",
+          channelId: `tg:${session.tenantId}`,
+          tenantId: session.tenantId,
+          domainId: session.domainId,
+          senderId: String(chatId),
+          senderPhone: null,
+          body: `I'd like to book the ${roomName}`,
+          timestamp: Date.now(),
+          isInternal: false,
+          metadata: {
+            telegramUserId: user.id,
+            telegramUsername: user.username,
+            telegramName: [user.first_name, user.last_name].filter(Boolean).join(" "),
+            telegramChatId: chatId,
+            quickAction: "make_booking",
+            roomId,
+            languageCode: user.language_code,
+          },
+        };
       }
 
       // Unknown callback
@@ -804,11 +1147,108 @@ export const telegramAdapter: ChannelAdapter = {
 
     // --- Text messages ---
     const msg = update.message;
-    if (!msg?.text || !msg.from) return null;
+    if (!msg || !msg.from) return null;
 
     const chatId = msg.chat.id;
-    const text = msg.text.trim();
     const user = msg.from;
+
+    // --- Block group/supergroup/channel messages (private chats only) ---
+    if (msg.chat.type !== "private") {
+      log("info", "Ignoring non-private chat message", { chatId, chatType: msg.chat.type });
+      return null;
+    }
+
+    // --- Per-chat rate limit: max 12 messages per minute ---
+    const rlKey = `tg:rl:${chatId}`;
+    const rlRaw = await env.CACHE_KV.get(rlKey);
+    const rlCount = rlRaw ? parseInt(rlRaw, 10) : 0;
+    if (rlCount >= 12) {
+      await tgSend(env, chatId,
+        `⏳ You're sending messages too quickly. Please wait a moment and try again.`,
+        { disableNotification: true },
+      );
+      return null;
+    }
+    await env.CACHE_KV.put(rlKey, String(rlCount + 1), { expirationTtl: 60 });
+
+    // --- Contact shared via request_contact button ---
+    if (msg.contact) {
+      const session = await getSession(chatId, env);
+      if (!session) return null;
+
+      const rawPhone = msg.contact.phone_number.startsWith("+")
+        ? msg.contact.phone_number
+        : `+${msg.contact.phone_number}`;
+
+      // Validate E.164 format (Kenya: +254XXXXXXXXX)
+      const phone = /^\+[1-9]\d{7,14}$/.test(rawPhone) ? rawPhone : null;
+      if (!phone) {
+        await tgSend(env, chatId,
+          `❌ That phone number doesn't look right. Please share a valid number starting with your country code (e.g. +254...).`,
+        );
+        return null;
+      }
+
+      // Store phone in session KV for M-Pesa flows
+      try {
+        await env.SESSION_KV.put(
+          `tg:phone:${chatId}`,
+          phone,
+          { expirationTtl: SESSION_TTL },
+        );
+      } catch (err) {
+        log("warn", "Failed to persist phone in KV", { chatId, error: String(err) });
+        await tgSend(env, chatId,
+          `⚠️ Couldn't save your number right now. Please try again in a moment.`,
+        );
+        return null;
+      }
+
+      await tgSend(env, chatId,
+        `✅ <b>Phone saved:</b> ${esc(phone)}\n\n` +
+        `I'll use this number for M-Pesa payments. You won't need to type it again!`,
+        {
+          replyMarkup: replyKeyboard(
+            [["🛏 Rooms", "💰 Prices"], ["📅 Book Now", "📍 Location"]],
+            { placeholder: "What would you like to do?" },
+          ),
+          disableNotification: true,
+        },
+      );
+      return null;
+    }
+
+    // --- Handle non-text message types with friendly feedback ---
+    if (!msg.text) {
+      const mediaType = msg.sticker ? "sticker"
+        : msg.voice ? "voice message"
+        : msg.video || msg.video_note ? "video"
+        : msg.photo ? "photo"
+        : msg.document ? "document"
+        : msg.location ? "location"
+        : "media";
+
+      await tgSend(env, chatId,
+        `I can only process text messages right now. ` +
+        `You sent a <b>${mediaType}</b> — try typing your question instead! 💬`,
+        { disableNotification: true },
+      );
+      return null;
+    }
+
+    const text = msg.text.trim();
+
+    // --- Guard: empty or whitespace-only messages ---
+    if (!text) return null;
+
+    // --- Guard: excessively long messages (max 2000 chars for AI processing) ---
+    if (text.length > 2000) {
+      await tgSend(env, chatId,
+        `That message is too long for me to process (${text.length} chars). ` +
+        `Please keep it under 2000 characters — short questions work best! ✂️`,
+      );
+      return null;
+    }
 
     // --- Command routing ---
     if (text.startsWith("/")) {
@@ -849,6 +1289,69 @@ export const telegramAdapter: ChannelAdapter = {
         `<b>What are you looking for?</b>`,
         {
           replyMarkup: categoryKeyboard(),
+        },
+      );
+      return null;
+    }
+
+    // --- Handle persistent reply keyboard shortcuts ---
+    const keyboardShortcuts: Record<string, string> = {
+      "🛏 Rooms": "browse_rooms",
+      "💰 Prices": "get_price",
+      "📅 Book Now": "make_booking",
+      "📍 Location": "get_directions",
+    };
+
+    const shortcutIntent = keyboardShortcuts[text];
+    if (shortcutIntent) {
+      // "Browse Rooms" goes to gallery directly
+      if (shortcutIntent === "browse_rooms") {
+        await tgSendAction(env, chatId);
+        await sendRoomGallery(chatId, session.tenantId, session.tenantName, env);
+        return null;
+      }
+      // "Location" sends venue if we have coordinates
+      if (shortcutIntent === "get_directions") {
+        await tgSendAction(env, chatId);
+        await sendHotelLocation(chatId, session.tenantId, session.tenantName, env);
+        return null;
+      }
+      // Other shortcuts → route as natural text to orchestrator
+      const messageText = INTENT_MESSAGES[shortcutIntent] ?? text;
+      return {
+        correlationId: generateCorrelationId(),
+        channelType: "telegram",
+        channelId: `tg:${session.tenantId}`,
+        tenantId: session.tenantId,
+        domainId: session.domainId,
+        senderId: String(chatId),
+        senderPhone: null,
+        body: messageText,
+        timestamp: Date.now(),
+        isInternal: false,
+        metadata: {
+          telegramUserId: user.id,
+          telegramUsername: user.username,
+          telegramName: [user.first_name, user.last_name].filter(Boolean).join(" "),
+          telegramChatId: chatId,
+          telegramMessageId: msg.message_id,
+          quickAction: shortcutIntent,
+          languageCode: user.language_code,
+        },
+      };
+    }
+
+    // --- Handle "Share My Number" reply keyboard button (request_contact) ---
+    if (text === "📱 Share My Number") {
+      await tgSend(env, chatId,
+        `📱 <b>Share your phone number</b>\n\n` +
+        `Tap the button below to share your number securely for M-Pesa payments. ` +
+        `This saves you typing it manually each time.`,
+        {
+          replyMarkup: replyKeyboard(
+            [["📱 Share My Number"]],
+            { placeholder: "Tap the button to share your number", oneTime: true, requestContact: true },
+          ),
         },
       );
       return null;
@@ -919,7 +1422,32 @@ export const telegramAdapter: ChannelAdapter = {
       );
     }
 
-    const result = await tgSend(env, chatId, message.body, {
+    // Send photo if mediaUrl is present, otherwise send text
+    if (message.mediaUrl) {
+      const result = await tgSendPhoto(env, chatId, message.mediaUrl, message.body, {
+        replyMarkup,
+        protectContent: isPaymentRelated,
+        showCaptionAboveMedia: true,
+      });
+      return {
+        ok: result.ok,
+        messageId: result.messageId ? String(result.messageId) : undefined,
+        error: result.ok ? undefined : "Telegram photo send failed",
+      };
+    }
+
+    // Wrap long policy/FAQ responses in expandable blockquote for cleaner UX
+    let formattedBody = message.body;
+    if (formattedBody.length > 500 && !isPaymentRelated) {
+      const lines = formattedBody.split("\n");
+      if (lines.length > 4) {
+        const summary = lines.slice(0, 3).join("\n");
+        const details = lines.slice(3).join("\n");
+        formattedBody = `${summary}\n\n<blockquote expandable>${details}</blockquote>`;
+      }
+    }
+
+    const result = await tgSend(env, chatId, formattedBody, {
       replyMarkup,
       parseMode: "HTML",
       protectContent: isPaymentRelated,

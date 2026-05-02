@@ -31,18 +31,33 @@ export interface ReconciliationSummary {
 export async function runReconciliation(env: Env): Promise<ReconciliationSummary> {
   const summary: ReconciliationSummary = { matched: 0, unmatched: 0, disputes_created: 0, total_processed: 0 };
 
-  const payments = await fetchUnreconciledPayments(env);
-  summary.total_processed = payments.length;
+  try {
+    const payments = await fetchUnreconciledPayments(env);
+    summary.total_processed = payments.length;
 
-  for (const payment of payments) {
-    const matched = await matchPaymentToOrder(env, payment);
-    if (matched) {
-      summary.matched++;
-    } else {
-      await createDispute(env, payment);
-      summary.unmatched++;
-      summary.disputes_created++;
+    for (const payment of payments) {
+      try {
+        const matched = await matchPaymentToOrder(env, payment);
+        if (matched) {
+          summary.matched++;
+        } else {
+          await createDispute(env, payment);
+          summary.unmatched++;
+          summary.disputes_created++;
+        }
+      } catch (err) {
+        log("error", "Reconciliation failed for payment", {
+          paymentId: payment.id,
+          tenantId: payment.tenant_id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        summary.unmatched++;
+      }
     }
+  } catch (err) {
+    log("error", "Reconciliation run failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 
   log("info", "Reconciliation run complete", summary as unknown as Record<string, unknown>);
@@ -109,9 +124,9 @@ async function matchPaymentToOrder(env: Env, payment: UnreconciledPayment): Prom
 /** Creates a reconciliation dispute for unmatched payments */
 async function createDispute(env: Env, payment: UnreconciledPayment): Promise<void> {
   const intent = await env.PLATFORM_DB.prepare(
-    "SELECT amount FROM payment_intents WHERE id = ?",
+    "SELECT amount FROM payment_intents WHERE id = ? AND tenant_id = ?",
   )
-    .bind(payment.intent_id)
+    .bind(payment.intent_id, payment.tenant_id)
     .first<{ amount: number }>();
 
   await env.PLATFORM_DB.prepare(

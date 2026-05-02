@@ -27,6 +27,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { api } from "@/api/client";
 import { useAuthStore } from "@/stores/auth";
@@ -144,9 +145,18 @@ function ApprovalRow({ item, onDecide }: {
           <config.icon className="h-3 w-3 mr-0.5" />
           {config.label}
         </Badge>
-        <Badge className={cn("text-[10px] px-1.5 shrink-0", risk.color)}>
-          {item.riskLevel}
-        </Badge>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Badge className={cn("text-[10px] px-1.5 shrink-0 cursor-help", risk.color)}>
+              {item.riskLevel}
+            </Badge>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-[220px]">
+            {item.riskLevel === "high" ? "Flagged for review — amount exceeds KES 15,000 or unusual pattern detected" :
+             item.riskLevel === "medium" ? "Moderate confidence — AI recommends review before processing" :
+             "Low risk — AI is confident but wanted your confirmation"}
+          </TooltipContent>
+        </Tooltip>
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -156,12 +166,22 @@ function ApprovalRow({ item, onDecide }: {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <Button size="sm" className="h-6 px-2 text-[10px] bg-green-600 hover:bg-green-700 text-white" onClick={(e) => { e.stopPropagation(); onDecide(item.id, "approved"); }}>
-            Approve
-          </Button>
-          <Button size="sm" variant="outline" className="h-6 px-2 text-[10px] border-red-300 text-red-600" onClick={(e) => { e.stopPropagation(); onDecide(item.id, "rejected"); }}>
-            Reject
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button size="sm" className="h-6 px-2 text-[10px] bg-green-600 hover:bg-green-700 text-white" onClick={(e) => { e.stopPropagation(); onDecide(item.id, "approved"); }}>
+                Approve
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">Proceed with this action</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button size="sm" variant="outline" className="h-6 px-2 text-[10px] border-red-300 text-red-600" onClick={(e) => { e.stopPropagation(); onDecide(item.id, "rejected"); }}>
+                Reject
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">Decline — guest will be notified</TooltipContent>
+          </Tooltip>
           <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => setExpanded(!expanded)}>
             <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", expanded && "rotate-180")} />
           </Button>

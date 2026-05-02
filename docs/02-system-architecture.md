@@ -1047,7 +1047,7 @@ Step 8 is the definitive authorization. Steps 1–7 are gates that protect the i
 
 ### 9.5 Role-Based Access Control (RBAC) — Implemented
 
-**Status:** Fully implemented (April 2026). Middleware enforces permissions on all 89 admin API routes.
+**Status:** Partially implemented (April 2026). All admin routes pass through Cloudflare Access authentication and role resolution; 73 of 96 admin route handlers currently have explicit `requirePermission(...)` checks.
 
 #### Roles (9 total)
 

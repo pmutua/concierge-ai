@@ -6,7 +6,7 @@
 git clone <repo-url>
 cd concierge-ai
 npm ci                    # Install all workspace dependencies
-npm test                  # Run 91 tests — must all pass
+npm test                  # Run 112 tests — must all pass
 npm run typecheck         # TypeScript strict — zero errors
 ```
 
@@ -55,7 +55,7 @@ Every change must pass:
 
 1. `npm run typecheck --workspace=@concierge/worker` — exit 0
 2. `npm run typecheck --workspace=@concierge/ui` — exit 0
-3. `npm test --workspace=@concierge/worker` — all 91+ tests pass
+3. `npm test --workspace=@concierge/worker` — all 112+ tests pass
 
 ## Code Standards
 
@@ -87,9 +87,15 @@ Use the test_writer agent to add tests for <feature>
 
 # Explore before building
 Use the explorer agent to find how M-Pesa flows from webhook to database
+
+# Verify current library/platform documentation
+Use the docs_researcher agent to verify the correct D1 batch API for Workers
+
+# Prepare a safe commit and PR handoff
+Use the gitops agent to inspect the working tree and draft a PR description
 ```
 
-See `.codex/agents/` for agent definitions and `AGENTS.md` for full context.
+See `.codex/agents/` for agent definitions, `AGENTS.md` for full context, and `CAPSTONE_SPEC.md` for the structured task specification.
 
 ## Environment Setup
 

@@ -509,6 +509,13 @@ export class DomainOrchestratorDO implements DurableObject {
     // Step 7: Send reply back through channel
     await this.sendReply(message, reply);
 
+    // Step 7c: Send room photos for hotel check_availability / get_price intents
+    if (orchState.domainId === "hotel" && this.shouldSendRoomPhotos(intent.intentId ?? undefined, reply.body)) {
+      void this.sendRoomPhotos(message, orchState).catch((err) => {
+        log("warn", "Failed to send room photos", { error: err instanceof Error ? err.message : String(err) });
+      });
+    }
+
     // Step 7b: Persist conversation + messages to D1 (non-blocking)
     void this.persistConversation(message, reply, orchState, intent.intentId ?? null, intent.confidence)
       .catch((err) => {
@@ -1171,6 +1178,48 @@ Subscriber: ${subscriberName}`;
       body: "Sending M-Pesa payment request to your phone now. Please check and enter your PIN to complete.",
     };
     return reply;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Room Photo Enrichment (Hotel Domain)
+  // ---------------------------------------------------------------------------
+
+  /** Check if the AI response is presenting room options worth illustrating. */
+  private shouldSendRoomPhotos(intentId: string | undefined, body: string): boolean {
+    const roomIntents = ["check_availability", "get_price", "make_booking"];
+    if (intentId && roomIntents.includes(intentId)) return true;
+    return /\b(standard|deluxe|suite|twin|presidential)\s*(room|suite)?\b/i.test(body)
+      && /KES\s*[\d,]+/i.test(body);
+  }
+
+  /** Send catalogue room photos as follow-up messages after text reply. */
+  private async sendRoomPhotos(
+    message: InboundMessage,
+    orchState: OrchestratorState,
+  ): Promise<void> {
+    const rooms = await this.env.PLATFORM_DB.prepare(
+      `SELECT id, name, description, price, currency, image_r2_key
+       FROM catalogue_items
+       WHERE tenant_id = ? AND category = 'Rooms' AND status = 'active'
+         AND image_r2_key IS NOT NULL
+       ORDER BY price ASC LIMIT 3`,
+    )
+      .bind(orchState.tenantId)
+      .all<{ id: string; name: string; description: string | null; price: number; currency: string; image_r2_key: string }>();
+
+    if (!rooms.results || rooms.results.length === 0) return;
+
+    for (const room of rooms.results) {
+      const price = `${room.currency} ${room.price.toLocaleString("en-KE")}`;
+      const caption = `🏨 <b>${room.name}</b>\n💰 ${price}/night${room.description ? `\n\n${room.description}` : ""}`;
+      const photoReply: OutboundMessage = {
+        to: message.senderId,
+        body: caption,
+        mediaUrl: room.image_r2_key,
+        buttons: [{ id: `book_room_${room.id}`, title: `Book ${room.name}` }],
+      };
+      await this.sendReply(message, photoReply);
+    }
   }
 
   // ---------------------------------------------------------------------------

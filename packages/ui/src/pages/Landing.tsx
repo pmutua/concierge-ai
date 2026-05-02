@@ -23,7 +23,6 @@ import {
   Play,
   Cloud,
   X,
-  Loader2,
   Users,
 } from "lucide-react";
 
@@ -142,8 +141,27 @@ function GuestChatWidget() {
         {sending && (
           <div className="flex justify-start">
             <div className="bg-muted rounded-xl px-3 py-2 rounded-bl-sm">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+              <div className="flex gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: "0ms" }} />
+                <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: "150ms" }} />
+                <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: "300ms" }} />
+              </div>
             </div>
+          </div>
+        )}
+        {/* Suggestion chips for new users */}
+        {messages.length === 1 && !sending && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {["Rooms available?", "Prices?", "Book now"].map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => { setInput(q); }}
+                className="rounded-full border border-border px-2 py-0.5 text-[10px] text-muted-foreground hover:bg-muted transition-colors"
+              >
+                {q}
+              </button>
+            ))}
           </div>
         )}
       </div>
@@ -159,6 +177,7 @@ function GuestChatWidget() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask about rooms, prices..."
+            aria-label="Chat with Concierge AI"
             className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground"
           />
           <button
@@ -240,7 +259,7 @@ export default function Landing() {
                 Deploy Your Agent Free <ArrowRight className="ml-2 h-5 w-5" />
               </Link>
               <a
-                href="https://t.me/conciergeSME_bot"
+                href="https://t.me/MyConcierge254Bot"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center rounded-lg border border-border px-7 py-3.5 text-base font-medium text-foreground hover:bg-muted transition-colors"

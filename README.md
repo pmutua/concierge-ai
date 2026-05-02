@@ -46,7 +46,7 @@ concierge-ai/                      # Monorepo root
 │   │   │   ├── index.ts           # Worker entry point (Hono)
 │   │   │   ├── config/            # Hotel domain configuration
 │   │   │   ├── orchestrator/      # DomainOrchestratorDO (conversation state)
-│   │   │   ├── routes/            # Hono route modules (admin, chat, webhooks)
+│   │   │   ├── routes/            # Hono route modules (a2a, admin, chat, daraja, mcp, onboarding, webhooks)
 │   │   │   ├── features/          # Business logic (mpesa, booking, NLU, RAG, concierge prompt)
 │   │   │   └── __tests__/         # 112 tests across 16 files
 │   │   ├── migrations/            # D1 schema migrations
@@ -60,11 +60,11 @@ concierge-ai/                      # Monorepo root
 │   │       └── stores/            # Zustand (auth, tenant)
 │   ├── event-bridge/              # SSE event bridge: pushes real-time events to dashboard
 │   │   └── src/index.ts           # Cloudflare Worker with SSE streaming
-│   ├── hq/                        # HQ dashboard (Next.js, internal multi-agent office)
-│   │   └── src/
+│   ├── hq/                        # Reserved for future HQ dashboard; currently empty
 │   └── admin/                     # Admin panel (Next.js, internal tooling)
 │       └── src/
 ├── AGENTS.md                      # Codex primary instructions
+├── CAPSTONE_SPEC.md               # Task specification for Codex execution
 ├── turbo.json                     # Turborepo task pipeline
 └── package.json                   # Workspace root
 ```
@@ -113,7 +113,7 @@ The admin portal is a React SPA (`packages/ui`) for **hotel owners** to manage t
 |---|---|---|
 | Login | `/login` | Email-only login; matches to tenant, redirects to dashboard or onboarding |
 | Onboarding | `/onboarding` | 5-step wizard to create a new tenant |
-| Dashboard | `/dashboard` | KPI cards (customers, conversations, payments, response time) + refresh + setup checklist for new tenants |
+| Dashboard | `/dashboard` | KPI cards with tooltips (customers, conversations, payments, response time) + SSE live indicator + actionable insights bar + setup checklist for new tenants |
 | Agent Chat | `/agent` | Direct streaming chat with Concierge AI; inline tool-call visualization; workflow progress; approval cards |
 | Workflows | `/workflows` | Scalable workflow list (150+ items): Load More pagination, search, 4 filter tabs, stats bar, compact rows with step progress bars, priority sorting |
 | Approvals | `/approvals` | Scalable approval queue: Load More, search, risk badges, AI recommendations, priority sort (high risk first), inline approve/reject |
@@ -134,12 +134,17 @@ The admin portal is a React SPA (`packages/ui`) for **hotel owners** to manage t
 
 - **Agentic Chat** — Owner chats directly with AI, sees tool calls (availability check, payment processing) rendered as inline cards
 - **Workflow Visualization** — 150+ active booking pipelines with Load More pagination, search, filters, compact collapsible rows with step progress bars
-- **Human-in-the-Loop Approvals** — AI escalates high-value decisions (payments > threshold, refunds, complaints) to scalable owner queue with risk badges and AI recommendations
-- **Live Activity Feed** — Real-time SSE events from event-bridge showing bookings, payments, messages
+- **Human-in-the-Loop Approvals** — AI escalates high-value decisions (payments > threshold, refunds, complaints) to scalable owner queue with risk badges, AI recommendations, and contextual tooltips
+- **Live Activity Feed** — Real-time SSE events from event-bridge showing bookings, payments, messages with connection status indicator (Live/Connecting/Offline)
+- **Actionable Dashboard Insights** — Contextual nudges when metrics need attention (low payment success rate, high escalations, low AI resolution) with direct links to fix
+- **Contextual Tooltips** — Every KPI card and metric explains what it means and when to act (via Radix tooltip on hover)
 - **Guest Chat Widget** — Floating chat bubble on landing page — guests book rooms without login, identify by phone number for M-Pesa
+- **React Error Boundary** — App-level error boundary in Shell catches crashes gracefully with reload option
 - **Toast notifications** — success/error/info feedback (auto-dismiss 4s)
 - **Skeleton loading** — CardSkeleton, ListSkeleton, ChatSkeleton placeholders
 - **Mobile responsive** — Payments and Customers tables switch to card layout on small screens
+- **Accessibility** — `aria-label` on all search inputs, `focus-visible` outlines, `prefers-reduced-motion` support
+- **Performance** — `useMemo` on expensive filter/stats calculations, debounced search inputs
 - **Test Assistant** — Floating chat widget lets owners preview their AI assistant (calls public `/api/chat/:slug` endpoint)
 - **Sidebar persistence** — Collapse state saved to localStorage
 - **Auth persistence** — User, token, and tenant state persists to localStorage (`concierge:user`, `concierge:token`, `concierge:tenant`)
@@ -183,7 +188,7 @@ VITE_API_URL=https://concierge-ai.pmutua.workers.dev   # Or leave empty for loca
 
 ## Codex Multi-Agent Workflow
 
-This project uses [OpenAI Codex](https://developers.openai.com/codex) with custom subagents for quality assurance. Configuration lives in `.codex/`.
+This project uses [OpenAI Codex](https://developers.openai.com/codex) with custom subagents for exploration, review, tests, documentation lookup, and Git/CI workflow support. Configuration lives in `.codex/`.
 
 ### Available Agents
 
@@ -192,6 +197,8 @@ This project uses [OpenAI Codex](https://developers.openai.com/codex) with custo
 | `reviewer` | `.codex/agents/reviewer.toml` | Code review — correctness, security, tenant isolation, missing tests |
 | `test_writer` | `.codex/agents/test-writer.toml` | Writes Vitest tests following project patterns |
 | `explorer` | `.codex/agents/explorer.toml` | Read-only codebase exploration and context gathering |
+| `docs_researcher` | `.codex/agents/docs-researcher.toml` | Up-to-date docs lookup for Hono, Cloudflare Workers, Vitest, React, and Tailwind |
+| `gitops` | `.codex/agents/gitops.toml` | Safe Git workflow, commit, PR readiness, and CI/CD troubleshooting |
 
 ### How to Use (in Codex CLI or IDE)
 
@@ -204,6 +211,12 @@ Use the test_writer agent to add tests for the receipt-generator
 
 # Understand code before changing it
 Use the explorer agent to find how M-Pesa flows from webhook to database
+
+# Verify library or platform docs
+Use the docs_researcher agent to verify the correct D1 batch API for Workers
+
+# Prepare Git workflow and PR handoff
+Use the gitops agent to prepare a safe commit and PR description for the current changes
 
 # Parallel multi-agent review (advanced)
 Spawn one agent per concern: security (reviewer), tests (test_writer), architecture (explorer)
@@ -218,10 +231,11 @@ Spawn one agent per concern: security (reviewer), tests (test_writer), architect
 
 | File | Purpose |
 |------|---------|
-| `.codex/config.toml` | Enables hooks, sets max 4 concurrent agents |
+| `.codex/config.toml` | Enables hooks, sets max 6 concurrent agents |
 | `.codex/setup.sh` | Sandbox bootstrap (installs deps, warms caches) |
 | `.codex/hooks.json` | Wires the Stop verification hook |
 | `AGENTS.md` | Primary instructions loaded by Codex for every task |
+| `CAPSTONE_SPEC.md` | Structured task spec — all P0–P3 tasks with Goal/Context/Constraints/Verification |
 
 ## Test Hotel (Sandbox)
 
@@ -234,6 +248,20 @@ Seeded via migration `0006_seed_test_data.sql`. Use for end-to-end testing.
 | Bot | `@conciergeSME_bot` |
 | Bot ID | `8753942766` |
 | Webhook | `https://concierge-ai.pmutua.workers.dev/webhooks/telegram` |
+
+#### Telegram Edge Case Handling
+
+| Edge Case | Behavior |
+|---|---|
+| Group/supergroup messages | Silently ignored (private chats only) |
+| Edited messages | Ignored to prevent duplicate processing |
+| Non-text messages (sticker, voice, photo, video, doc) | Friendly reply: "I can only process text messages" |
+| Empty/whitespace messages | Silently dropped |
+| Messages > 2000 chars | Polite rejection with length hint |
+| Invalid phone numbers | E.164 validation before storing for M-Pesa |
+| KV write failures (session/phone) | User-friendly error + retry guidance |
+| Rate limiting | 12 messages/minute per chat via CACHE_KV |
+| Webhook signature | Constant-time comparison on `X-Telegram-Bot-Api-Secret-Token` |
 
 ### Test Business
 

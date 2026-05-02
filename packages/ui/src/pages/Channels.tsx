@@ -38,7 +38,7 @@ import { api } from "@/api/client";
 import { timeAgo, cn } from "@/lib/utils";
 import type { ChannelConfig, ChannelType } from "@/lib/types";
 
-const TELEGRAM_BOT = "conciergeSME_bot";
+const TELEGRAM_BOT = "MyConcierge254Bot";
 const WORKER_URL = "https://concierge-ai.pmutua.workers.dev";
 
 const channelMeta: Record<ChannelType, { label: string; color: string; icon: string }> = {

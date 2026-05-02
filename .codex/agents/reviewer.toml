@@ -32,6 +32,11 @@ Output format:
 - For each issue, suggest the fix (don't just point out problems)
 - End with "What's good:" — acknowledge what was done well
 
+**Task alignment (CAPSTONE_SPEC.md):**
+- If the change implements a CAPSTONE_SPEC task, verify it meets the task's Output and Constraints
+- Check that the Verification commands listed in the task would pass
+- Flag if the change introduces scope beyond what the task specifies
+
 DO NOT make style-only comments unless they hide a real bug.
 DO NOT suggest adding features beyond the scope of the change.
 """

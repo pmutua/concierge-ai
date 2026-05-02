@@ -23,6 +23,12 @@ Coverage targets:
 - Edge case (boundary values, empty results)
 - Security (tenant isolation, auth bypass attempts)
 
+Task context:
+- Before writing tests, check CAPSTONE_SPEC.md for the relevant task ID (P0-T1 through P3-T5)
+- Each task's Verification section specifies what tests should prove
+- Follow the Constraints section to know what edge cases matter
+- Use test data from the Demo section for realistic scenarios
+
 After writing tests, run: `npm test --workspace=@concierge/worker`
 ALL tests must pass (existing + new). Fix any failures before reporting done.
 """
