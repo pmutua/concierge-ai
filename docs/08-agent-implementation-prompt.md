@@ -48,12 +48,13 @@ Follow these rules everywhere:
 
 The architecture docs describe this current baseline:
 
-- `packages/worker`: backend worker (7 route files, 89 admin endpoints), 3 Durable Objects, 15 feature modules, 7 LangoPay integrations, 5 middleware, 4 channel adapters, D1 migrations (15), tests (16 files, 112 cases).
+- `packages/worker`: backend worker (7 route files, 96 admin route handlers), 3 Durable Objects, 15 feature modules, 7 LangoPay integrations, 5 middleware, 4 channel adapters, D1 migration files (16), tests (16 files, 112 cases).
 - `packages/ui`: React SPA with 18 pages (Landing, Hotel Demo, Login, Onboarding, Dashboard, Agent Chat, Workflows, Approvals, Conversations, Customers, Live Activity, Payments, Knowledge Base, Channels, Leads, Analytics, Billing, Settings), 2 Zustand stores, role-aware sidebar navigation.
 - `packages/event-bridge`: SSE event streaming worker for dashboard updates (4 source files).
 - Auth: CF Access JWT → `resolveRole` → `requirePermission()` middleware chain; dev-mode Bearer `dev-token` grants `tenant_owner`.
-- RBAC: 9 roles (4 platform + 5 tenant), 40 permissions, enforced on all admin routes with audit events on denial.
+- RBAC: 9 roles (4 platform + 5 tenant), 40 permissions, with explicit `requirePermission(...)` checks on 73 of 96 admin route handlers and audit events on denial.
 - Security events: 15 event types emitted to D1 `audit_log` + `WEBHOOK_QUEUE`.
+- Codex agents: 5 custom subagents (`reviewer`, `test_writer`, `explorer`, `docs_researcher`, `gitops`) under `.codex/agents/`.
 - Primary payment rail: Safaricom Daraja M-Pesa STK Push.
 - Primary deployment: Cloudflare Workers, Durable Objects, D1, R2, KV, Queues, Workers AI.
 

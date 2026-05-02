@@ -138,7 +138,7 @@ For complete architecture, component specs, SQL schemas, API contracts, fraud ru
 
 > - §9.4 Full payment authorization checklist (all 8 gates required before STK Push)
 
-> - §9.5 **RBAC Implementation** — 9 roles, 40 permissions, middleware-enforced on all admin routes
+> - §9.5 **RBAC Implementation** — 9 roles, 40 permissions, explicit permission middleware on most admin route handlers
 
 
 
@@ -146,7 +146,7 @@ For complete architecture, component specs, SQL schemas, API contracts, fraud ru
 
 
 
-All 89 admin API routes are protected by a three-stage middleware chain:
+All admin API routes pass through Cloudflare Access authentication and role resolution. As of the current source tree, 73 of 96 admin route handlers also have explicit `requirePermission(...)` checks:
 
 
 
