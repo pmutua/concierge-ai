@@ -101,7 +101,9 @@ cd ../packages/worker && npx wrangler deploy
 
 GitHub Actions runs `ci.yml` on pushes and PRs to `main`. It typechecks all packages, runs tests, builds the UI, and checks Prettier only on changed `ts`, `tsx`, `json`, and `md` files so unrelated historical formatting drift does not block focused changes. Deployment jobs run only from `main` pushes.
 
-`infrastructure.yml` runs for changes under `infra/`. PRs can validate Terraform without R2 backend credentials by running `terraform init -backend=false`; full backend `terraform plan` comments and production `apply` require configured R2/Cloudflare secrets and the production approval gate.
+`infrastructure.yml` is currently manual-only (`workflow_dispatch`); automatic push/PR triggers are disabled for now. A manual run can still validate Terraform without R2 backend credentials by running `terraform init -backend=false`; full backend `terraform plan` requires configured R2/Cloudflare secrets. Production `apply` is intentionally not triggered by the current manual workflow because the apply job is still gated to `main` push events.
+
+Use `.env.example` as the environment variable inventory for GitHub Actions secrets, Worker secrets, UI env vars, and Terraform variables. Keep real values in GitHub/Netlify/Cloudflare secret stores, not in committed files.
 
 ## Deployed Environment
 

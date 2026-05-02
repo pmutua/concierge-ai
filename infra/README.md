@@ -107,12 +107,14 @@ make production        # Full production deploy (with confirmation)
 
 Two GitHub Actions workflows handle infrastructure and code:
 
-| Workflow             | Triggers                  | What it does                                                                        |
-| -------------------- | ------------------------- | ----------------------------------------------------------------------------------- |
-| `ci.yml`             | All pushes/PRs            | Typecheck, test, build UI, changed-file Prettier check, deploy on main              |
-| `infrastructure.yml` | Push/PR touching `infra/` | Terraform fmt + validate on PR; plan/apply only when backend secrets are configured |
+| Workflow             | Triggers                          | What it does                                                                 |
+| -------------------- | --------------------------------- | ---------------------------------------------------------------------------- |
+| `ci.yml`             | All pushes/PRs                    | Typecheck, test, build UI, changed-file Prettier check, deploy on main       |
+| `infrastructure.yml` | Manual only (`workflow_dispatch`) | Terraform fmt + validate; full plan only when backend secrets are configured |
 
 `ci.yml` intentionally checks formatting only for changed `ts`, `tsx`, `json`, and `md` files. The repository has historical formatting drift, so changed-file checking prevents unrelated files from blocking focused PRs while still requiring new edits to be formatted.
+
+`infrastructure.yml` automatic push/PR triggers are currently disabled. Run it manually from the GitHub Actions UI when you want infra validation. Because the `apply` job is still gated to `main` push events, the current manual workflow validates and plans but does not auto-apply.
 
 `infrastructure.yml` supports two validation modes:
 
@@ -133,6 +135,8 @@ Two GitHub Actions workflows handle infrastructure and code:
 | `NOTIFICATION_EMAIL`         | Alert recipient (optional)                    |
 
 If the required R2 or Cloudflare secrets are absent, CI skips real Terraform planning instead of failing at backend initialization. This keeps fork/PR validation safe while preserving full infrastructure plans for configured trusted environments.
+
+`.env.example` at the repository root lists the same GitHub Actions secrets, Worker secrets, UI env vars, and Terraform variables as a blank inventory. Do not put real values in `.env.example` or commit local `.env` files.
 
 ### Required GitHub Environment
 

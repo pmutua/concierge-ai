@@ -1,12 +1,13 @@
 name: Infrastructure
 
 on:
-  push:
-    branches: [main]
-    paths: [infra/**]
-  pull_request:
-    branches: [main]
-    paths: [infra/**]
+  workflow_dispatch: # Manual trigger only — auto-deploy disabled for now
+  # push:
+  #   branches: [main]
+  #   paths: [infra/**]
+  # pull_request:
+  #   branches: [main]
+  #   paths: [infra/**]
 
 concurrency:
   group: infra-${{ github.ref }}

@@ -1009,26 +1009,29 @@ npm run typecheck --workspace=@concierge/ui
 
 ### CI-T2: Terraform Validation Without Backend Secrets ✅
 
-**Goal:** Infrastructure pull requests validate Terraform syntax and formatting even when R2 backend or Cloudflare credentials are not configured.
+**Goal:** Manual infrastructure workflow runs validate Terraform syntax and formatting even when R2 backend or Cloudflare credentials are not configured.
 
-**Input:** `.github/workflows/infrastructure.yml`, `infra/README.md`
+**Input:** `.github/workflows/infrastructure.yml`, `infra/README.md`, `.env.example`
 
 **Output:**
 
+- Infrastructure workflow is currently manual-only via `workflow_dispatch`; automatic push/PR triggers are disabled for now
 - Workflow preflight detects R2 backend and Cloudflare credentials
 - `terraform fmt -check -recursive` always runs for infra changes
-- PR validation can run `terraform init -backend=false` and `terraform validate`
-- Real `terraform plan`, plan comments, and production apply run only when secrets are configured
+- Manual validation can run `terraform init -backend=false` and `terraform validate`
+- Real `terraform plan` runs only when secrets are configured
+- Production apply remains gated to `main` push events, so the current manual workflow does not auto-apply
+- Root `.env.example` inventories GitHub Actions secrets, Worker secrets, UI env vars, and Terraform variables without real values
 
 **Verification:**
 
 ```bash
-npx prettier --check .github/workflows/infrastructure.yml infra/README.md
+npx prettier --check .github/workflows/infrastructure.yml infra/README.md README.md CAPSTONE_SPEC.md .env.example
 npm run typecheck --workspace=@concierge/worker
 npm run typecheck --workspace=@concierge/ui
 ```
 
-**Demo:** Infra PRs still get useful validation in forked or unconfigured environments, while production deploy remains secret-gated.
+**Demo:** Infra changes can be validated manually in forked or unconfigured environments, while production deploy remains secret-gated.
 
 ---
 
