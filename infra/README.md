@@ -76,7 +76,7 @@ bash scripts/inject-tf-outputs.sh
 
 # 6. Deploy worker
 cd ../packages/worker
-npx wrangler d1 migrations apply concierge-platform --remote
+npm run db:migrate:remote
 npx wrangler deploy
 
 # 7. Set worker secrets
@@ -219,7 +219,7 @@ Several resources only provision when their prerequisites are configured:
 |----------|-----------|-----|
 | Worker code deployment | `wrangler deploy` via CI | Code changes more frequently than infra |
 | Event-bridge deployment | `wrangler deploy` via CI | Same reason |
-| Frontend (UI, Admin, HQ) | Netlify | Different platform |
+| Frontend (UI, Admin) | Netlify | Different platform; HQ package is reserved but not implemented |
 | Cron triggers | `wrangler.jsonc` | Wrangler owns cron schedule definitions |
 | Worker secrets | `wrangler secret put` | No TF resource in provider v5 |
-| D1 migrations | `wrangler d1 migrations apply` | Schema changes are imperative |
+| D1 migrations | `npm run db:migrate:remote --workspace=@concierge/worker` | Schema changes are applied through ordered D1 execute scripts |
