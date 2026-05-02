@@ -87,9 +87,15 @@ Use the test_writer agent to add tests for <feature>
 
 # Explore before building
 Use the explorer agent to find how M-Pesa flows from webhook to database
+
+# Verify current library/platform documentation
+Use the docs_researcher agent to verify the correct D1 batch API for Workers
+
+# Prepare a safe commit and PR handoff
+Use the gitops agent to inspect the working tree and draft a PR description
 ```
 
-See `.codex/agents/` for agent definitions and `AGENTS.md` for full context.
+See `.codex/agents/` for agent definitions, `AGENTS.md` for full context, and `CAPSTONE_SPEC.md` for the structured task specification.
 
 ## Environment Setup
 

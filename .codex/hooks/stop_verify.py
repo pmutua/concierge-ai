@@ -16,7 +16,7 @@ def main():
     
     # If the assistant already ran verification, let it stop
     verification_signals = [
-        "all 91 tests",
+        "all 112 tests",
         "tests pass",
         "typecheck",
         "exit 0",
@@ -38,7 +38,11 @@ def main():
             "1. npm run typecheck --workspace=@concierge/worker\n"
             "2. npm run typecheck --workspace=@concierge/ui\n"
             "3. npm test --workspace=@concierge/worker\n"
-            "All must exit 0. Fix any failures before committing."
+            "All must exit 0. Fix any failures before committing.\n\n"
+            "If implementing a CAPSTONE_SPEC.md task, also verify:\n"
+            "- Task Verification commands pass\n"
+            "- Task Constraints are respected\n"
+            "- Task Output files exist and are correct"
         )
     }, sys.stdout)
 

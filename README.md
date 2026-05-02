@@ -46,7 +46,7 @@ concierge-ai/                      # Monorepo root
 │   │   │   ├── index.ts           # Worker entry point (Hono)
 │   │   │   ├── config/            # Hotel domain configuration
 │   │   │   ├── orchestrator/      # DomainOrchestratorDO (conversation state)
-│   │   │   ├── routes/            # Hono route modules (admin, chat, webhooks)
+│   │   │   ├── routes/            # Hono route modules (a2a, admin, chat, daraja, mcp, onboarding, webhooks)
 │   │   │   ├── features/          # Business logic (mpesa, booking, NLU, RAG, concierge prompt)
 │   │   │   └── __tests__/         # 112 tests across 16 files
 │   │   ├── migrations/            # D1 schema migrations
@@ -60,11 +60,11 @@ concierge-ai/                      # Monorepo root
 │   │       └── stores/            # Zustand (auth, tenant)
 │   ├── event-bridge/              # SSE event bridge: pushes real-time events to dashboard
 │   │   └── src/index.ts           # Cloudflare Worker with SSE streaming
-│   ├── hq/                        # HQ dashboard (Next.js, internal multi-agent office)
-│   │   └── src/
+│   ├── hq/                        # Reserved for future HQ dashboard; currently empty
 │   └── admin/                     # Admin panel (Next.js, internal tooling)
 │       └── src/
 ├── AGENTS.md                      # Codex primary instructions
+├── CAPSTONE_SPEC.md               # Task specification for Codex execution
 ├── turbo.json                     # Turborepo task pipeline
 └── package.json                   # Workspace root
 ```
@@ -188,7 +188,7 @@ VITE_API_URL=https://concierge-ai.pmutua.workers.dev   # Or leave empty for loca
 
 ## Codex Multi-Agent Workflow
 
-This project uses [OpenAI Codex](https://developers.openai.com/codex) with custom subagents for quality assurance. Configuration lives in `.codex/`.
+This project uses [OpenAI Codex](https://developers.openai.com/codex) with custom subagents for exploration, review, tests, documentation lookup, and Git/CI workflow support. Configuration lives in `.codex/`.
 
 ### Available Agents
 
@@ -197,6 +197,8 @@ This project uses [OpenAI Codex](https://developers.openai.com/codex) with custo
 | `reviewer` | `.codex/agents/reviewer.toml` | Code review — correctness, security, tenant isolation, missing tests |
 | `test_writer` | `.codex/agents/test-writer.toml` | Writes Vitest tests following project patterns |
 | `explorer` | `.codex/agents/explorer.toml` | Read-only codebase exploration and context gathering |
+| `docs_researcher` | `.codex/agents/docs-researcher.toml` | Up-to-date docs lookup for Hono, Cloudflare Workers, Vitest, React, and Tailwind |
+| `gitops` | `.codex/agents/gitops.toml` | Safe Git workflow, commit, PR readiness, and CI/CD troubleshooting |
 
 ### How to Use (in Codex CLI or IDE)
 
@@ -209,6 +211,12 @@ Use the test_writer agent to add tests for the receipt-generator
 
 # Understand code before changing it
 Use the explorer agent to find how M-Pesa flows from webhook to database
+
+# Verify library or platform docs
+Use the docs_researcher agent to verify the correct D1 batch API for Workers
+
+# Prepare Git workflow and PR handoff
+Use the gitops agent to prepare a safe commit and PR description for the current changes
 
 # Parallel multi-agent review (advanced)
 Spawn one agent per concern: security (reviewer), tests (test_writer), architecture (explorer)
@@ -223,10 +231,11 @@ Spawn one agent per concern: security (reviewer), tests (test_writer), architect
 
 | File | Purpose |
 |------|---------|
-| `.codex/config.toml` | Enables hooks, sets max 4 concurrent agents |
+| `.codex/config.toml` | Enables hooks, sets max 6 concurrent agents |
 | `.codex/setup.sh` | Sandbox bootstrap (installs deps, warms caches) |
 | `.codex/hooks.json` | Wires the Stop verification hook |
 | `AGENTS.md` | Primary instructions loaded by Codex for every task |
+| `CAPSTONE_SPEC.md` | Structured task spec — all P0–P3 tasks with Goal/Context/Constraints/Verification |
 
 ## Test Hotel (Sandbox)
 

@@ -87,7 +87,7 @@ AI-powered hotel concierge for East African SMEs. Handles room bookings, M-Pesa 
 - `packages/ui` — Hotel owner dashboard: React + Vite + Tailwind CSS 4 (18-page SPA)
 - `packages/event-bridge` — SSE event bridge: pushes real-time events to the dashboard
 - `packages/admin` — Admin panel (Next.js, internal tooling)
-- `packages/hq` — HQ dashboard (Next.js, internal multi-agent office)
+- `packages/hq` — Reserved for future HQ dashboard; currently empty
 
 ---
 
@@ -175,6 +175,7 @@ Reconciliation Loop (*/5 * * * *):
 
 | Area | Path |
 |------|------|
+| Task spec (Codex) | `CAPSTONE_SPEC.md` |
 | Worker entry | `packages/worker/src/index.ts` |
 | Domain config | `packages/worker/src/config/domains.ts` |
 | Orchestrator DO | `packages/worker/src/orchestrator/do.ts` |
@@ -263,7 +264,7 @@ Reconciliation Loop (*/5 * * * *):
 
 ## Multi-Agent Workflow (How to Use)
 
-This project has 4 custom Codex subagents in `.codex/agents/`. Use them by asking Codex to spawn them.
+This project has 5 custom Codex subagents in `.codex/agents/`. Use them by asking Codex to spawn them.
 
 ### Available Agents
 
@@ -273,8 +274,32 @@ This project has 4 custom Codex subagents in `.codex/agents/`. Use them by askin
 | `test_writer` | Writes Vitest tests following project patterns | After implementing a feature that needs tests |
 | `explorer` | Reads codebase to find files, trace flows, gather context | Before starting a new feature (to understand existing code) |
 | `docs_researcher` | Fetches up-to-date library docs via MCP (Hono, CF Workers, Vitest, React, Tailwind) | When you need to verify an API, check correct usage, or find examples |
+| `gitops` | Manages safe git workflows, commits, PR readiness, and CI/CD troubleshooting | Before committing, opening PRs, or changing CI/CD workflows |
+
+### Task Specification (CAPSTONE_SPEC.md)
+
+All project tasks are defined in `CAPSTONE_SPEC.md` at the repository root. Each task has:
+- **ID** — Priority-Task number (P0-T1 through P3-T5)
+- **Status** — ✅ Done | ⏳ Partial | 🔲 Not Started
+- **Goal, Input, Output, Constraints, Verification, Demo**
+
+Agents are configured to consult CAPSTONE_SPEC.md when relevant:
+- `explorer` cross-references tasks when gathering context
+- `reviewer` verifies changes meet task Output and Constraints
+- `test_writer` uses task Verification and Constraints for test design
+- `stop_verify.py` hook reminds to check task-specific verification
 
 ### Example Prompts (copy-paste these into Codex)
+
+**Execute a CAPSTONE_SPEC task:**
+```
+Implement task P0-T3 from CAPSTONE_SPEC.md
+```
+
+**Execute a priority level:**
+```
+Implement all remaining P2 tasks from CAPSTONE_SPEC.md
+```
 
 **Single agent:**
 ```
@@ -302,6 +327,11 @@ Use the explorer agent to find how M-Pesa STK push flows from webhook to databas
 **Documentation lookup:**
 ```
 Use the docs_researcher agent to verify the correct D1 batch API for Workers
+```
+
+**Git workflow and CI/CD:**
+```
+Use the gitops agent to prepare a safe commit and PR description for the current changes
 ```
 
 ### MCP Servers (configured in `.codex/config.toml`)
@@ -514,11 +544,11 @@ Before ANY code is committed, it must pass:
 
 - **Runtime:** Cloudflare Workers (Node-compatible, V8 isolate)
 - **Node:** 22 | **npm:** 10.8.2 | **Monorepo:** Turborepo
-- **Database:** D1 (SQLite), 15 migrations applied
+- **Database:** D1 (SQLite), 16 migration files, 51 tables
 - **Storage:** KV (cache/sessions), R2 (documents)
 - **Infrastructure:** Terraform 1.9 + Cloudflare provider ~5.0 (state in R2)
 - **CI/CD:** GitHub Actions (ci.yml + infrastructure.yml)
-- **Frontend deploy:** Netlify (UI, Admin, HQ)
+- **Frontend deploy:** Netlify (UI, Admin); HQ package is reserved but not implemented
 - **Deployed:** `https://concierge-ai.pmutua.workers.dev`
 - **Test framework:** Vitest + @cloudflare/vitest-pool-workers
 

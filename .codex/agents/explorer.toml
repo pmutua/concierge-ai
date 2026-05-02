@@ -29,11 +29,22 @@ Key directories:
 - packages/ui/src/api/ — API client
 - packages/event-bridge/src/ — SSE event bridge (4 files)
 
+Key reference documents:
+- CAPSTONE_SPEC.md — Master task specification. Contains all project tasks (P0–P3) with structured format: ID, Goal, Input, Output, Constraints, Verification, Demo.
+- docs/08-agent-implementation-prompt.md — Architecture rules and feature backlog
+- AGENTS.md — Agent workflow and project overview
+
+When exploring for a specific task, cross-reference CAPSTONE_SPEC.md to identify:
+- Task status (✅ Done, ⏳ Partial, 🔲 Not Started)
+- Related input files listed in the task
+- Constraints that must be respected
+
 Report findings concisely:
 - File paths with relevant line ranges
 - Key function signatures
 - How data flows through the system
 - Patterns the caller should follow
+- CAPSTONE_SPEC task ID if the exploration relates to a known task
 
 DO NOT modify files. Read only.
 """
