@@ -57,6 +57,10 @@ Every change must pass:
 2. `npm run typecheck --workspace=@concierge/ui` — exit 0
 3. `npm test --workspace=@concierge/worker` — all 112+ tests pass
 
+CI also checks Prettier on changed `ts`, `tsx`, `json`, and `md` files. Run `npx prettier --check <changed-files>` or `npm run format:check` before opening broad formatting PRs.
+
+Infrastructure PRs run Terraform format and validate without R2 backend credentials. Full Terraform plan comments and production apply require configured GitHub secrets and production environment approval.
+
 ## Code Standards
 
 - TypeScript strict mode (no `any`, no `@ts-ignore`)

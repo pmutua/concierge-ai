@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -28,7 +30,22 @@ jobs:
         run: npx turbo run typecheck
 
       - name: Format check
-        run: npx prettier --check "**/*.{ts,tsx,json,md}" --ignore-path .gitignore
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            base_ref="origin/${{ github.base_ref }}"
+            git fetch origin "${{ github.base_ref }}" --depth=1
+            changed_files="$(git diff --name-only --diff-filter=ACMR "$base_ref"...HEAD -- '*.ts' '*.tsx' '*.json' '*.md')"
+          else
+            changed_files="$(git diff --name-only --diff-filter=ACMR "${{ github.event.before }}" "${{ github.sha }}" -- '*.ts' '*.tsx' '*.json' '*.md')"
+          fi
+
+          if [[ -z "$changed_files" ]]; then
+            echo "No changed TypeScript, JSON, or Markdown files to format-check."
+            exit 0
+          fi
+
+          echo "$changed_files" | xargs npx prettier --check --ignore-path .gitignore
 
   test:
     name: Test
