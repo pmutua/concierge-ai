@@ -6,6 +6,31 @@ import type { AuditEntry } from "@/lib/types";
 import { Card, Badge } from "@/components/ui";
 import { timeAgo } from "@/lib/utils";
 
+/** Renders JSON metadata as readable key-value pills */
+function MetadataCell({ metadata, parsed }: { metadata: string; parsed: Record<string, unknown> }) {
+  const entries = Object.entries(parsed).filter(
+    ([, v]) => v !== undefined && v !== null && v !== "",
+  );
+  if (entries.length === 0) {
+    // Fallback for non-JSON or empty
+    const text = metadata?.slice(0, 100) || "—";
+    return <span className="text-muted-foreground">{text}</span>;
+  }
+  return (
+    <div className="flex flex-wrap gap-1">
+      {entries.map(([key, val]) => (
+        <span
+          key={key}
+          className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-1.5 py-0.5 text-[11px]"
+        >
+          <span className="font-medium text-gray-600">{key}:</span>
+          <span className="text-gray-900">{String(val)}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export default function AuditPage() {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,7 +49,7 @@ export default function AuditPage() {
     (e) =>
       e.action.toLowerCase().includes(filter.toLowerCase()) ||
       e.tenant_id.toLowerCase().includes(filter.toLowerCase()) ||
-      e.resource_type.toLowerCase().includes(filter.toLowerCase())
+      e.resource_type.toLowerCase().includes(filter.toLowerCase()),
   );
 
   if (loading) {
@@ -33,10 +58,7 @@ export default function AuditPage() {
         <h1 className="text-xl font-bold mb-6">Audit Log</h1>
         <div className="space-y-2">
           {Array.from({ length: 8 }).map((_, i) => (
-            <div
-              key={i}
-              className="h-12 rounded-lg border border-border bg-white animate-pulse"
-            />
+            <div key={i} className="h-12 rounded-lg border border-border bg-white animate-pulse" />
           ))}
         </div>
       </div>
@@ -56,10 +78,7 @@ export default function AuditPage() {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-xl font-bold">
-          Audit Log{" "}
-          <span className="text-muted font-normal text-base">
-            ({entries.length})
-          </span>
+          Audit Log <span className="text-muted font-normal text-base">({entries.length})</span>
         </h1>
       </div>
 
@@ -79,12 +98,8 @@ export default function AuditPage() {
               <th className="text-left p-3 font-medium text-muted">Tenant</th>
               <th className="text-left p-3 font-medium text-muted">Actor</th>
               <th className="text-left p-3 font-medium text-muted">Action</th>
-              <th className="text-left p-3 font-medium text-muted">
-                Resource
-              </th>
-              <th className="text-left p-3 font-medium text-muted">
-                Details
-              </th>
+              <th className="text-left p-3 font-medium text-muted">Resource</th>
+              <th className="text-left p-3 font-medium text-muted">Details</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -97,9 +112,7 @@ export default function AuditPage() {
               }
               return (
                 <tr key={entry.id} className="hover:bg-surface/50">
-                  <td className="p-3 text-muted whitespace-nowrap">
-                    {timeAgo(entry.created_at)}
-                  </td>
+                  <td className="p-3 text-muted whitespace-nowrap">{timeAgo(entry.created_at)}</td>
                   <td className="p-3">
                     <span className="font-mono text-xs">
                       {entry.tenant_name || entry.tenant_id}
@@ -112,8 +125,8 @@ export default function AuditPage() {
                   <td className="p-3">
                     <Badge variant="default">{entry.resource_type}</Badge>
                   </td>
-                  <td className="p-3 text-xs text-muted max-w-xs truncate">
-                    {String(meta.type || entry.metadata?.slice(0, 80) || "")}
+                  <td className="p-3 text-xs text-muted max-w-xs">
+                    <MetadataCell metadata={entry.metadata} parsed={meta} />
                   </td>
                 </tr>
               );
