@@ -12,6 +12,7 @@ import {
   Cpu,
   AlertTriangle,
   Shield,
+  LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -53,7 +54,7 @@ export function Sidebar() {
                 "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
                 active
                   ? "bg-accent/10 text-accent font-medium"
-                  : "text-muted hover:bg-surface hover:text-primary"
+                  : "text-muted hover:bg-surface hover:text-primary",
               )}
             >
               <item.icon className="h-4 w-4" />
@@ -64,8 +65,20 @@ export function Sidebar() {
       </nav>
 
       <div className="border-t border-border p-4">
-        <div className="text-xs text-muted">Platform Owner</div>
-        <div className="text-sm font-medium truncate">admin@concierge.co</div>
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-xs text-muted">Platform Owner</div>
+            <div className="text-sm font-medium truncate">admin@concierge.co</div>
+          </div>
+          <button
+            onClick={() => (window.location.href = "/")}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-primary transition-colors"
+            aria-label="Log out"
+            title="Log out"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
       </div>
     </aside>
   );
