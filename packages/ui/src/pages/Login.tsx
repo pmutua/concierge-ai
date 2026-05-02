@@ -80,9 +80,7 @@ export default function Login() {
             </div>
           </div>
           <CardTitle className="text-2xl">Concierge AI</CardTitle>
-          <CardDescription>
-            Smart Hotel Assistant for East African SMEs
-          </CardDescription>
+          <CardDescription>Smart Hotel Assistant for East African SMEs</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
@@ -96,21 +94,27 @@ export default function Login() {
               onKeyDown={(e) => e.key === "Enter" && email.includes("@") && handleLogin()}
             />
           </div>
-          {error && (
-            <p className="text-xs text-center text-destructive">{error}</p>
-          )}
+          {error && <p className="text-xs text-center text-destructive">{error}</p>}
           <Button
             className="w-full"
             onClick={handleLogin}
             disabled={!email.includes("@") || loading}
           >
-            {loading ? "Loading..." : <>Continue <ArrowRight className="h-4 w-4 ml-2" /></>}
+            {loading ? (
+              "Loading..."
+            ) : (
+              <>
+                Continue <ArrowRight className="h-4 w-4 ml-2" />
+              </>
+            )}
           </Button>
           <p className="text-xs text-center text-muted-foreground">
             Enter your hotel admin email to access the dashboard
           </p>
           <div className="rounded-lg bg-muted/50 border border-border p-3 mt-2">
-            <p className="text-[10px] text-muted-foreground/70 font-medium mb-1">Demo credentials:</p>
+            <p className="text-[10px] text-muted-foreground/70 font-medium mb-1">
+              Demo credentials:
+            </p>
             <div className="flex flex-col gap-1">
               <button
                 type="button"

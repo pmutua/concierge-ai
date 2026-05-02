@@ -287,21 +287,21 @@ Seeded via migration `0006_seed_test_data.sql`. Use for end-to-end testing.
 
 #### UI Dashboard (https://concierge-ai-web.netlify.app/login)
 
-| Role         | Email                        | Notes                              |
-| ------------ | ---------------------------- | ---------------------------------- |
-| Hotel Owner  | `admin@savannahotel.test`    | Savanna Hotel (ten_hotel_01)       |
-| Clinic Owner | `admin@dawaclinic.test`      | Dawa Clinic (ten_clinic_01)        |
-| Realtor      | `admin@nyumbarealtors.test`  | Nyumba Realtors (ten_realestate_01)|
-| Landlord     | `admin@kijaniproperties.test`| Kijani Properties (ten_landlord_01)|
-| Retailer     | `admin@dukamart.test`        | Duka Mart (ten_retail_01)          |
+| Role         | Email                         | Notes                               |
+| ------------ | ----------------------------- | ----------------------------------- |
+| Hotel Owner  | `admin@savannahotel.test`     | Savanna Hotel (ten_hotel_01)        |
+| Clinic Owner | `admin@dawaclinic.test`       | Dawa Clinic (ten_clinic_01)         |
+| Realtor      | `admin@nyumbarealtors.test`   | Nyumba Realtors (ten_realestate_01) |
+| Landlord     | `admin@kijaniproperties.test` | Kijani Properties (ten_landlord_01) |
+| Retailer     | `admin@dukamart.test`         | Duka Mart (ten_retail_01)           |
 
 > No password required — email-only login matches tenant by `admin_email`.
 
 #### Admin Panel (Next.js — separate deploy)
 
-| Variable               | Value                                            |
-| ---------------------- | ------------------------------------------------ |
-| `NEXT_PUBLIC_API_URL`  | `https://concierge-ai.pmutua.workers.dev/api`    |
+| Variable                  | Value                                             |
+| ------------------------- | ------------------------------------------------- |
+| `NEXT_PUBLIC_API_URL`     | `https://concierge-ai.pmutua.workers.dev/api`     |
 | `NEXT_PUBLIC_ADMIN_TOKEN` | Set in Netlify env vars (use `dev-token` locally) |
 
 > Admin panel uses token-based auth via `Authorization: Bearer <token>`. The token is set as a build-time env var.
