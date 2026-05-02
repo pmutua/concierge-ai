@@ -78,6 +78,9 @@ jobs:
 
       - name: Build UI
         run: npm run build --workspace=@concierge/ui
+        env:
+          VITE_API_URL: ${{ secrets.VITE_API_URL }}
+          VITE_EVENT_BRIDGE_URL: ${{ secrets.VITE_EVENT_BRIDGE_URL }}
 
       - uses: actions/upload-artifact@v4
         with:
