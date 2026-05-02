@@ -1,0 +1,18 @@
+#!/bin/sh
+# Pre-push hook — enforces verification gates before code leaves local machine
+# Activate with: git config core.hooksPath .githooks
+
+set -e
+
+echo "🔍 Running pre-push verification..."
+
+echo "→ Typecheck: @concierge/worker"
+npm run typecheck --workspace=@concierge/worker
+
+echo "→ Typecheck: @concierge/ui"
+npm run typecheck --workspace=@concierge/ui
+
+echo "→ Tests: @concierge/worker (112+ tests)"
+npm test --workspace=@concierge/worker
+
+echo "✅ All checks passed — pushing."
