@@ -32,7 +32,7 @@ app.use(
     },
     allowHeaders: ["Authorization", "Content-Type"],
     allowMethods: ["GET", "OPTIONS"],
-  })
+  }),
 );
 
 // ---------------------------------------------------------------------------
@@ -161,8 +161,13 @@ app.get("/events", requireAuth, async (c) => {
         agents: agentListPayload(),
         timestamp: new Date().toISOString(),
       });
-    })()
+    })(),
   );
+
+  // Compute CORS origin for the raw SSE response
+  const reqOrigin = c.req.header("Origin") ?? "";
+  const allowed = (c.env.ALLOWED_ORIGINS ?? "").split(",").map((s: string) => s.trim());
+  const corsOrigin = allowed.includes(reqOrigin) ? reqOrigin : (allowed[0] ?? "");
 
   return new Response(readable, {
     headers: {
@@ -170,6 +175,9 @@ app.get("/events", requireAuth, async (c) => {
       "Cache-Control": "no-cache",
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
+      "Access-Control-Allow-Origin": corsOrigin,
+      "Access-Control-Allow-Headers": "Authorization, Content-Type",
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
     },
   });
 });
