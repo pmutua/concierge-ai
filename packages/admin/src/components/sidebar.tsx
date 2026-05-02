@@ -71,7 +71,12 @@ export function Sidebar() {
             <div className="text-sm font-medium truncate">admin@concierge.co</div>
           </div>
           <button
-            onClick={() => (window.location.href = "/")}
+            onClick={() => {
+              if (typeof window !== "undefined") {
+                localStorage.removeItem("admin_token");
+                window.location.href = "https://concierge-ai-web.netlify.app/login";
+              }
+            }}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-primary transition-colors"
             aria-label="Log out"
             title="Log out"

@@ -1,0 +1,5 @@
+# SPA fallback — serves index.html for all routes (client-side routing)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

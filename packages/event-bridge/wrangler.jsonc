@@ -34,6 +34,13 @@
   /* ---------- Production environment ---------- */
   "env": {
     "production": {
+      "d1_databases": [
+        {
+          "binding": "PLATFORM_DB",
+          "database_name": "concierge-platform",
+          "database_id": "1906adc9-4d7d-4f51-9bb2-d2574cd55ed6",
+        },
+      ],
       "vars": {
         "ENVIRONMENT": "production",
         "POLL_INTERVAL_MS": "3000",
