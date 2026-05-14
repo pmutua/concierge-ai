@@ -1,4 +1,14 @@
-# SPA fallback — serves index.html for all routes (client-side routing)
+# Root netlify.toml — Deploys the UI package (React SPA with landing page)
+# The admin package deploys separately via its own Netlify site.
+
+[build]
+  base = "packages/ui"
+  command = "cd ../.. && npm ci && npm run build --workspace=@concierge/ui"
+  publish = "packages/ui/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

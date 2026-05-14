@@ -66,12 +66,12 @@ export function Shell() {
       .then(() => setValidating(false))
       .catch(() => {
         logout();
-        navigate("/login", { replace: true });
+        navigate("/", { replace: true });
       });
   }, [tenant?.id, logout, navigate]);
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/" replace />;
   }
 
   if (validating) {

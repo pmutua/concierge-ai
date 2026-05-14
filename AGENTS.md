@@ -603,7 +603,7 @@ VITE_EVENT_BRIDGE_TOKEN=<optional-auth-token>           # Event bridge auth
 | **Debounced search**                | `KnowledgeBase.tsx`      | 400ms debounce via `useEffect` + `setTimeout` pattern                     |
 | **Client-side file validation**     | `KnowledgeBase.tsx`      | Extension + size (10MB) + empty check before upload                       |
 | **Toast feedback on all mutations** | All pages                | `useToast()` from `@/components/ui/toast` — always show success/error     |
-| **Auth guard + redirect**           | `Login.tsx`, `Shell.tsx` | Authenticated → `/dashboard` redirect; Shell validates token on mount     |
+| **Auth guard + redirect**           | `Login.tsx`, `Shell.tsx` | Authenticated → `/dashboard` redirect; Unauthenticated → `/` (landing); Shell validates token on mount |
 | **Cursor-based pagination**         | KB, Payments, Approvals  | `cursorStack` for back navigation, `nextCursor` for forward               |
 | **Streaming chat**                  | `AgentChat.tsx`          | Uses `CHAT_BASE` (from `VITE_API_URL`), SSE text-delta + tool-call events |
 | **Reconciliation disputes**         | `Payments.tsx`           | `ReconciliationSection` component — Match/Write Off actions               |

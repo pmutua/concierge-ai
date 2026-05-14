@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { MessageSquare, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,15 +29,7 @@ export default function Login() {
     setLoading(true);
     setError("");
     try {
-      // Platform owner — system-level access, no tenant context needed
-      const isSysAdmin = email === "admin@concierge.co";
-      const role = isSysAdmin ? "platform_admin" : "owner";
-      setUser({ email, name: email.split("@")[0], role }, "dev-token");
-
-      if (isSysAdmin) {
-        navigate("/dashboard");
-        return;
-      }
+      setUser({ email, name: email.split("@")[0], role: "owner" }, "dev-token");
 
       const { tenants } = await api.listTenants();
       const raw = tenants as unknown as Array<Record<string, unknown>>;
@@ -111,6 +103,12 @@ export default function Login() {
           <p className="text-xs text-center text-muted-foreground">
             Enter your hotel admin email to access the dashboard
           </p>
+          <Link
+            to="/"
+            className="block text-xs text-center text-primary hover:underline mt-1"
+          >
+            &larr; Back to homepage
+          </Link>
           <div className="rounded-lg bg-muted/50 border border-border p-3 mt-2">
             <p className="text-[10px] text-muted-foreground/70 font-medium mb-1">
               Demo credentials:
@@ -122,13 +120,6 @@ export default function Login() {
                 className="text-[11px] text-primary hover:underline font-mono text-left"
               >
                 admin@savannahotel.test <span className="text-muted-foreground">(Hotel Owner)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setEmail("admin@concierge.co")}
-                className="text-[11px] text-primary hover:underline font-mono text-left"
-              >
-                admin@concierge.co <span className="text-muted-foreground">(Platform Owner)</span>
               </button>
             </div>
           </div>

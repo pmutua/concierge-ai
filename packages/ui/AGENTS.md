@@ -54,6 +54,24 @@ const stats = await api.getDashboardStats(tenantId);
 - Tenant dashboard (T2) — used by hotel owners to manage their business
 - Test tenant: `ten_hotel_01` (Savanna Hotel, Nairobi)
 
+## Authentication & Routing
+
+- Landing page at `/` is the public homepage (unauthenticated)
+- Login page at `/login` — only hotel owner credentials (NO platform admin)
+- Demo credential: `admin@savannahotel.test` (Hotel Owner role)
+- Platform admin login (`admin@concierge.co`) is **NOT** available in the UI app — admin access is via the separate `packages/admin` Next.js app
+- Logout navigates to `/` (landing page), NOT `/login`
+- Shell redirects unauthenticated users to `/` (landing page)
+- Login page has a "Back to homepage" link to `/`
+
+## Deployment
+
+- UI is deployed to Netlify via GitHub Actions CI (`nwtgck/actions-netlify`)
+- Netlify auto-build is **disabled** — CI handles building and deploying `packages/ui/dist/`
+- SPA routing: `public/_redirects` file (`/* /index.html 200`) handles client-side routes
+- Root `netlify.toml` exists as fallback if Netlify builds from repo directly
+- The admin panel (`packages/admin`) deploys to a **separate** Netlify site
+
 ## Verification
 
 After ANY change in this package, run:
