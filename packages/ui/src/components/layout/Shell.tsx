@@ -41,7 +41,10 @@ class PageErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundary
           </p>
           <Button
             variant="outline"
-            onClick={() => { this.setState({ hasError: false }); window.location.reload(); }}
+            onClick={() => {
+              this.setState({ hasError: false });
+              window.location.reload();
+            }}
           >
             <RotateCcw className="h-4 w-4 mr-2" /> Reload Page
           </Button>
@@ -61,8 +64,12 @@ export function Shell() {
   const [validating, setValidating] = useState(true);
 
   useEffect(() => {
-    if (!tenant?.id) { setValidating(false); return; }
-    api.getTenant(tenant.id)
+    if (!tenant?.id) {
+      setValidating(false);
+      return;
+    }
+    api
+      .getTenant(tenant.id)
       .then(() => setValidating(false))
       .catch(() => {
         logout();

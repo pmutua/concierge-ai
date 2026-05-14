@@ -103,10 +103,7 @@ export default function Login() {
           <p className="text-xs text-center text-muted-foreground">
             Enter your hotel admin email to access the dashboard
           </p>
-          <Link
-            to="/"
-            className="block text-xs text-center text-primary hover:underline mt-1"
-          >
+          <Link to="/" className="block text-xs text-center text-primary hover:underline mt-1">
             &larr; Back to homepage
           </Link>
           <div className="rounded-lg bg-muted/50 border border-border p-3 mt-2">

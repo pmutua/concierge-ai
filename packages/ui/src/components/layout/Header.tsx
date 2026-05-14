@@ -51,9 +51,7 @@ export function Header() {
       {/* Left — Title + tenant */}
       <div>
         <h1 className="text-lg font-semibold">{title}</h1>
-        {tenant && (
-          <p className="text-xs text-muted-foreground -mt-0.5">{tenant.name}</p>
-        )}
+        {tenant && <p className="text-xs text-muted-foreground -mt-0.5">{tenant.name}</p>}
       </div>
 
       {/* Right — Profile */}
@@ -62,7 +60,11 @@ export function Header() {
         {user && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="relative h-9 w-9 rounded-full" aria-label="User menu">
+              <Button
+                variant="ghost"
+                className="relative h-9 w-9 rounded-full"
+                aria-label="User menu"
+              >
                 <Avatar className="h-8 w-8">
                   <AvatarFallback className="text-xs bg-primary/20 text-primary">
                     {initials(user.name)}

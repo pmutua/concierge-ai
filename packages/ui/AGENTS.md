@@ -75,7 +75,10 @@ const stats = await api.getDashboardStats(tenantId);
 ## Verification
 
 After ANY change in this package, run:
+
 ```bash
+npx prettier --write <changed-files>    # MUST pass — CI rejects unformatted code
 npm run typecheck --workspace=@concierge/ui
 ```
+
 Must exit 0 before committing.

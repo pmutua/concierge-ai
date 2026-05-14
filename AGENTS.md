@@ -45,11 +45,12 @@ This repository is optimized for AI-assisted development using Codex and similar
 
 ### After Coding
 
-1. Run `npm run typecheck --workspace=@concierge/worker` — must exit 0
-2. Run `npm run typecheck --workspace=@concierge/ui` — must exit 0
-3. Run `npm test --workspace=@concierge/worker` — all 112+ tests must pass
-4. Verify no regressions in related files
-5. Ensure code is readable by a new developer without asking questions
+1. Run `npx prettier --write` on all changed files — formatting MUST pass
+2. Run `npm run typecheck --workspace=@concierge/worker` — must exit 0
+3. Run `npm run typecheck --workspace=@concierge/ui` — must exit 0
+4. Run `npm test --workspace=@concierge/worker` — all 112+ tests must pass
+5. Verify no regressions in related files
+6. Ensure code is readable by a new developer without asking questions
 
 ---
 
@@ -113,9 +114,10 @@ git config core.hooksPath .githooks # Activate AI attribution hook
 
 After completing any task, you MUST run these checks and confirm they pass:
 
-1. `npm run typecheck --workspace=@concierge/worker` — must exit 0
-2. `npm run typecheck --workspace=@concierge/ui` — must exit 0
-3. `npm test --workspace=@concierge/worker` — all 112 tests must pass
+1. `npx prettier --write` on all changed files — CI will reject unformatted code
+2. `npm run typecheck --workspace=@concierge/worker` — must exit 0
+3. `npm run typecheck --workspace=@concierge/ui` — must exit 0
+4. `npm test --workspace=@concierge/worker` — all 112 tests must pass
 
 If any check fails, fix the issue before committing.
 
@@ -596,18 +598,18 @@ VITE_EVENT_BRIDGE_TOKEN=<optional-auth-token>           # Event bridge auth
 
 ### Key Patterns
 
-| Pattern                             | Location                 | Notes                                                                     |
-| ----------------------------------- | ------------------------ | ------------------------------------------------------------------------- |
-| **API client with session timeout** | `src/api/client.ts`      | Centralized `API_BASE` from `VITE_API_URL`, auto-logout on 401            |
-| **SSE with auto-reconnect**         | `src/hooks/use-sse.ts`   | Exponential backoff (5s → 30s max), retry counter triggers re-connect     |
-| **Debounced search**                | `KnowledgeBase.tsx`      | 400ms debounce via `useEffect` + `setTimeout` pattern                     |
-| **Client-side file validation**     | `KnowledgeBase.tsx`      | Extension + size (10MB) + empty check before upload                       |
-| **Toast feedback on all mutations** | All pages                | `useToast()` from `@/components/ui/toast` — always show success/error     |
+| Pattern                             | Location                 | Notes                                                                                                  |
+| ----------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------ |
+| **API client with session timeout** | `src/api/client.ts`      | Centralized `API_BASE` from `VITE_API_URL`, auto-logout on 401                                         |
+| **SSE with auto-reconnect**         | `src/hooks/use-sse.ts`   | Exponential backoff (5s → 30s max), retry counter triggers re-connect                                  |
+| **Debounced search**                | `KnowledgeBase.tsx`      | 400ms debounce via `useEffect` + `setTimeout` pattern                                                  |
+| **Client-side file validation**     | `KnowledgeBase.tsx`      | Extension + size (10MB) + empty check before upload                                                    |
+| **Toast feedback on all mutations** | All pages                | `useToast()` from `@/components/ui/toast` — always show success/error                                  |
 | **Auth guard + redirect**           | `Login.tsx`, `Shell.tsx` | Authenticated → `/dashboard` redirect; Unauthenticated → `/` (landing); Shell validates token on mount |
-| **Cursor-based pagination**         | KB, Payments, Approvals  | `cursorStack` for back navigation, `nextCursor` for forward               |
-| **Streaming chat**                  | `AgentChat.tsx`          | Uses `CHAT_BASE` (from `VITE_API_URL`), SSE text-delta + tool-call events |
-| **Reconciliation disputes**         | `Payments.tsx`           | `ReconciliationSection` component — Match/Write Off actions               |
-| **Loading skeletons**               | Dashboard, Analytics, KB | Shimmer placeholders instead of spinner text                              |
+| **Cursor-based pagination**         | KB, Payments, Approvals  | `cursorStack` for back navigation, `nextCursor` for forward                                            |
+| **Streaming chat**                  | `AgentChat.tsx`          | Uses `CHAT_BASE` (from `VITE_API_URL`), SSE text-delta + tool-call events                              |
+| **Reconciliation disputes**         | `Payments.tsx`           | `ReconciliationSection` component — Match/Write Off actions                                            |
+| **Loading skeletons**               | Dashboard, Analytics, KB | Shimmer placeholders instead of spinner text                                                           |
 
 ### UI Rules
 
