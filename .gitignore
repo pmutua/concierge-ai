@@ -54,3 +54,9 @@ infra/.terraform.lock.hcl
 
 # Deprecated packages
 packages/hq/
+
+# Agent IDE files (kept local only)
+.agents/
+.codex/
+AGENTS.md
+**/AGENTS.md
